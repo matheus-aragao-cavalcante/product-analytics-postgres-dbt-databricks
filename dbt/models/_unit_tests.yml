@@ -1,0 +1,231 @@
+unit_tests:
+  - name: activation_requires_third_completed_workout_within_seven_days
+    model: int_users__milestones
+    given:
+      - input: ref('int_users__customers')
+        rows:
+          - {user_id: within, signed_up_at: '2026-01-01 12:00:00', signup_date: '2026-01-01', signup_week: '2025-12-29'}
+          - {user_id: late, signed_up_at: '2026-01-01 12:00:00', signup_date: '2026-01-01', signup_week: '2025-12-29'}
+          - {user_id: boundary, signed_up_at: '2026-01-01 12:00:00', signup_date: '2026-01-01', signup_week: '2025-12-29'}
+      - input: ref('int_reporting_bounds')
+        rows: [{observation_end: '2026-01-20 00:00:00'}]
+      - input: ref('int_events__eligible')
+        rows: []
+      - input: ref('int_trials__outcomes')
+        rows: []
+      - input: ref('int_payments__eligible')
+        rows: []
+      - input: ref('int_workouts__eligible')
+        rows:
+          - {user_id: within, workout_id: w0, completed_at: '2026-01-01 11:59:00'}
+          - {user_id: within, workout_id: w1, completed_at: '2026-01-02 12:00:00'}
+          - {user_id: within, workout_id: w2, completed_at: '2026-01-03 12:00:00'}
+          - {user_id: within, workout_id: w3, completed_at: '2026-01-07 12:00:00'}
+          - {user_id: late, workout_id: w4, completed_at: '2026-01-02 12:00:00'}
+          - {user_id: late, workout_id: w5, completed_at: '2026-01-03 12:00:00'}
+          - {user_id: late, workout_id: w6, completed_at: '2026-01-09 12:00:00'}
+          - {user_id: boundary, workout_id: w7, completed_at: '2026-01-02 12:00:00'}
+          - {user_id: boundary, workout_id: w8, completed_at: '2026-01-03 12:00:00'}
+          - {user_id: boundary, workout_id: w9, completed_at: '2026-01-08 12:00:00'}
+    expect:
+      rows:
+        - {user_id: within, first_workout_at: '2026-01-02 12:00:00', activated_at: '2026-01-07 12:00:00',
+           is_activation_observed: true}
+        - {user_id: late, first_workout_at: '2026-01-02 12:00:00', activated_at: null, is_activation_observed: true}
+        - {user_id: boundary, first_workout_at: '2026-01-02 12:00:00', activated_at: null, is_activation_observed: true}
+
+  - name: retention_bucket_changes_between_day_six_and_seven
+    model: int_retention__activity_weeks
+    given:
+      - input: ref('int_users__customers')
+        rows:
+          - {user_id: u1, signup_date: '2026-01-03', signup_week: '2025-12-29'}
+          - {user_id: u2, signup_date: '2026-01-03', signup_week: '2025-12-29'}
+      - input: ref('int_user_activity_daily')
+        rows:
+          - {user_id: u1, activity_date: '2026-01-02'}
+          - {user_id: u1, activity_date: '2026-01-03'}
+          - {user_id: u1, activity_date: '2026-01-09'}
+          - {user_id: u2, activity_date: '2026-01-10'}
+    expect:
+      rows:
+        - {user_id: u1, signup_week: '2025-12-29', weeks_since_signup: 0}
+        - {user_id: u2, signup_week: '2025-12-29', weeks_since_signup: 1}
+
+  - name: retention_waits_for_the_last_signup_in_each_cohort
+    model: fct_retention_cohorts
+    given:
+      - input: ref('dim_users')
+        rows:
+          - {signup_week: '2026-01-05', signup_date: '2026-01-05'}
+          - {signup_week: '2026-01-05', signup_date: '2026-01-08'}
+      - input: ref('dim_date')
+        rows:
+          - {date_day: '2026-01-08'}
+          - {date_day: '2026-01-15'}
+          - {date_day: '2026-01-22'}
+      - input: ref('int_reporting_bounds')
+        rows: [{observation_end: '2026-01-21 00:00:00'}]
+      - input: ref('int_retention__activity_weeks')
+        rows:
+          - {user_id: u1, signup_week: '2026-01-05', weeks_since_signup: 0}
+          - {user_id: u1, signup_week: '2026-01-05', weeks_since_signup: 1}
+    expect:
+      rows:
+        - {signup_week: '2026-01-05', weeks_since_signup: 0, cohort_size: 2, retained_users: 1, retention_rate: 0.5}
+
+  - name: event_dedup_resolves_versions_and_inclusive_retry_boundaries
+    model: stg_app__events
+    given:
+      - input: source('app', 'events')
+        rows:
+          - {id: 1, user_id: u1, event_name: app_opened, event_ts: '2026-01-01 00:00:00', _batch_id: b0,
+             _extracted_at: '2026-01-02 00:00:00'}
+          - {id: 1, user_id: u1, event_name: app_opened, event_ts: '2026-01-01 00:00:00', _batch_id: b1,
+             _extracted_at: '2026-01-03 00:00:00'}
+          - {id: 2, user_id: u1, event_name: app_opened, event_ts: '2026-01-01 00:00:02', _batch_id: b1}
+          - {id: 3, user_id: u1, event_name: app_opened, event_ts: '2026-01-01 00:00:04', _batch_id: b1}
+          - {id: 4, user_id: u1, event_name: app_opened, event_ts: '2026-01-01 00:00:06.000001', _batch_id: b1}
+          - {id: 5, user_id: u2, event_name: app_opened, event_ts: '2026-01-01 00:00:02', _batch_id: b1}
+          - {id: 6, user_id: u1, event_name: goal_set, event_ts: '2026-01-01 00:00:02', _batch_id: b1}
+    expect:
+      rows:
+        - {event_id: 1, _batch_id: b1}
+        - {event_id: 4, _batch_id: b1}
+        - {event_id: 5, _batch_id: b1}
+        - {event_id: 6, _batch_id: b1}
+
+  - name: mrr_plan_switch_is_a_transfer_and_returning_logo_reactivates
+    model: int_mrr__movements
+    given:
+      - input: ref('int_mrr__user_plan_balances')
+        rows:
+          - {month_start: '2026-02-01', user_id: switch, plan_id: monthly, starting_mrr: 9.99, ending_mrr: 0}
+          - {month_start: '2026-02-01', user_id: switch, plan_id: annual, starting_mrr: 0, ending_mrr: 6.67}
+          - {month_start: '2026-02-01', user_id: new_logo, plan_id: monthly, starting_mrr: 0, ending_mrr: 9.99}
+          - {month_start: '2026-02-01', user_id: returned, plan_id: monthly, starting_mrr: 0, ending_mrr: 9.99}
+          - {month_start: '2026-02-01', user_id: churned, plan_id: monthly, starting_mrr: 9.99, ending_mrr: 0}
+      - input: ref('int_mrr__user_balances')
+        rows:
+          - {month_start: '2026-02-01', user_id: switch, first_paid_month: '2026-01-01',
+             starting_mrr: 9.99, ending_mrr: 6.67}
+          - {month_start: '2026-02-01', user_id: new_logo, first_paid_month: '2026-02-01',
+             starting_mrr: 0, ending_mrr: 9.99}
+          - {month_start: '2026-02-01', user_id: returned, first_paid_month: '2026-01-01',
+             starting_mrr: 0, ending_mrr: 9.99}
+          - {month_start: '2026-02-01', user_id: churned, first_paid_month: '2026-01-01',
+             starting_mrr: 9.99, ending_mrr: 0}
+    expect:
+      rows:
+        - {user_id: switch, plan_id: monthly, new_mrr: 0, expansion_mrr: 0, contraction_mrr: 9.99,
+           churned_mrr: 0, reactivation_mrr: 0}
+        - {user_id: switch, plan_id: annual, new_mrr: 0, expansion_mrr: 6.67, contraction_mrr: 0,
+           churned_mrr: 0, reactivation_mrr: 0}
+        - {user_id: new_logo, plan_id: monthly, new_mrr: 9.99, expansion_mrr: 0, contraction_mrr: 0,
+           churned_mrr: 0, reactivation_mrr: 0}
+        - {user_id: returned, plan_id: monthly, new_mrr: 0, expansion_mrr: 0, contraction_mrr: 0,
+           churned_mrr: 0, reactivation_mrr: 9.99}
+        - {user_id: churned, plan_id: monthly, new_mrr: 0, expansion_mrr: 0, contraction_mrr: 0,
+           churned_mrr: 9.99, reactivation_mrr: 0}
+
+  - name: incremental_event_fact_reprocesses_changed_rows_and_late_ids
+    model: fct_events
+    overrides:
+      macros: {is_incremental: true}
+    given:
+      - input: ref('int_events__eligible')
+        rows:
+          - {event_id: 4, session_id: s1, _batch_id: b2, _extracted_at: '2026-01-03 00:00:00'}
+          - {event_id: 9, session_id: null, _batch_id: b1, _extracted_at: '2026-01-02 00:00:00'}
+          - {event_id: 12, session_id: s1, _batch_id: b1, _extracted_at: '2026-01-02 00:00:00'}
+      - input: this
+        rows:
+          - {event_id: 9, session_id: s2, _batch_id: b1, _extracted_at: '2026-01-02 00:00:00'}
+          - {event_id: 12, session_id: s1, _batch_id: b1, _extracted_at: '2026-01-02 00:00:00'}
+    expect:
+      rows:
+        - {event_id: 4, session_id: s1}
+        - {event_id: 9, session_id: null}
+
+  - name: extract_clock_uses_minimum_per_table_latest_extract
+    model: stg_app__extract_clock
+    description: "A lagging table (plans) holds the reporting clock back; the newest table extract is exposed separately."
+    given:
+      - input: source('app', 'plans')
+        rows:
+          - {_extracted_at: '2026-11-01 00:05:00'}
+          - {_extracted_at: '2026-12-01 00:05:00'}
+      - input: source('app', 'users')
+        rows: [{_extracted_at: '2026-12-01 00:05:00'}]
+      - input: source('app', 'sessions')
+        rows: [{_extracted_at: '2026-12-01 00:05:00'}]
+      - input: source('app', 'workouts')
+        rows: [{_extracted_at: '2026-12-01 00:05:00'}]
+      - input: source('app', 'subscriptions')
+        rows: [{_extracted_at: '2026-12-01 00:05:00'}]
+      - input: source('app', 'payments')
+        rows: [{_extracted_at: '2026-12-01 00:05:00'}]
+      - input: source('app', 'events')
+        rows: [{_extracted_at: '2026-12-02 00:05:00'}]
+    expect:
+      rows:
+        - {latest_extract_at: '2026-12-01 00:05:00', newest_table_extract_at: '2026-12-02 00:05:00'}
+
+  - name: first_paid_month_ignores_intra_month_churn_without_month_end_mrr
+    model: int_mrr__user_balances
+    description: >-
+      intra_month_then_returned paid and cancelled inside January (no month-end MRR, so no January row in
+      int_subscriptions__monthly) and subscribed again in March: March is its first paid month, so
+      int_mrr__movements classifies it as new_mrr. returning_logo held January month-end MRR, so March is a
+      reactivation.
+    given:
+      - input: ref('int_subscriptions__monthly')
+        rows:
+          - {month_start: '2026-03-01', user_id: intra_month_then_returned}
+          - {month_start: '2026-01-01', user_id: returning_logo}
+          - {month_start: '2026-03-01', user_id: returning_logo}
+      - input: ref('int_mrr__user_plan_balances')
+        rows:
+          - {month_start: '2026-03-01', user_id: intra_month_then_returned, starting_mrr: 0, ending_mrr: 9.99}
+          - {month_start: '2026-03-01', user_id: returning_logo, starting_mrr: 0, ending_mrr: 9.99}
+    expect:
+      rows:
+        - {month_start: '2026-03-01', user_id: intra_month_then_returned, starting_mrr: 0, ending_mrr: 9.99,
+           first_paid_month: '2026-03-01'}
+        - {month_start: '2026-03-01', user_id: returning_logo, starting_mrr: 0, ending_mrr: 9.99,
+           first_paid_month: '2026-01-01'}
+
+  - name: older_paid_periods_use_fixed_30_and_365_day_cadence
+    model: int_subscriptions__paid_periods
+    description: >-
+      Older settlements cover 30 / 365 days like the source billing cycle: a Jan 30 monthly charge whose
+      renewal failed covers until Mar 1 and therefore counts in February's ending MRR.
+    given:
+      - input: ref('stg_app__plans')
+        rows:
+          - {plan_id: premium_monthly, price_usd: 9.99, billing_interval: month}
+          - {plan_id: premium_annual, price_usd: 79.99, billing_interval: year}
+      - input: ref('int_reporting_bounds')
+        rows: [{observation_end: '2026-04-01 00:00:00'}]
+      - input: ref('stg_app__subscriptions')
+        rows:
+          - {subscription_id: s_jan30, user_id: u1, plan_id: premium_monthly, status: past_due,
+             current_period_start: '2026-03-01 12:00:00', current_period_end: '2026-03-31 12:00:00',
+             canceled_at: null}
+          - {subscription_id: s_annual, user_id: u2, plan_id: premium_annual, status: active,
+             current_period_start: '2026-03-01 00:00:00', current_period_end: '2027-03-01 00:00:00',
+             canceled_at: null}
+      - input: ref('int_payments__eligible')
+        rows:
+          - {payment_id: p_jan30, subscription_id: s_jan30, user_id: u1, paid_at: '2026-01-30 12:00:00',
+             amount_usd: 9.99, status: succeeded}
+          - {payment_id: p_jan30_fail, subscription_id: s_jan30, user_id: u1, paid_at: '2026-03-01 12:00:00',
+             amount_usd: 9.99, status: failed}
+          - {payment_id: p_annual, subscription_id: s_annual, user_id: u2, paid_at: '2025-03-01 00:00:00',
+             amount_usd: 79.99, status: succeeded}
+    expect:
+      rows:
+        - {payment_id: p_jan30, plan_id: premium_monthly, valid_from: '2026-01-30 12:00:00',
+           valid_to: '2026-03-01 12:00:00', mrr: 9.99}
+        - {payment_id: p_annual, plan_id: premium_annual, valid_from: '2025-03-01 00:00:00',
+           valid_to: '2026-03-01 00:00:00', mrr: 6.67}

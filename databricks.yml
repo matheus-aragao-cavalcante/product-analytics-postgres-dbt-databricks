@@ -1,0 +1,29 @@
+bundle:
+  name: product_analytics
+
+include:
+  - resources/*.yml
+
+# Ship dbt packages installed by `dbt deps` before deploy; exclude local profiles.yml
+# so the warehouse-mode dbt_task uses the Databricks-generated profile.
+sync:
+  include:
+    - dbt/dbt_packages/**
+  exclude:
+    - dbt/profiles.yml
+
+variables:
+  warehouse_id:
+    description: "Free Edition SQL warehouse ID (BUNDLE_VAR_warehouse_id)"
+  catalog:
+    description: "Existing Unity Catalog catalog (Free Edition default: workspace)"
+    default: workspace
+  schema:
+    description: "Target dbt schema for marts (raw tables and Volume live in <schema>_raw)"
+    default: product_analytics
+
+# No `mode:` (development mode prefixes resource names); host and token come from
+# DATABRICKS_HOST and DATABRICKS_TOKEN environment variables.
+targets:
+  free:
+    default: true

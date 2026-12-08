@@ -1,0 +1,14 @@
+event_name,category,is_core_action,description
+app_opened,engagement,true,Opened the app
+onboarding_started,onboarding,true,Started onboarding
+onboarding_completed,onboarding,true,Finished onboarding
+goal_set,onboarding,true,Set a fitness goal
+workout_started,fitness,true,Started a workout
+workout_completed,fitness,true,Finished a workout
+paywall_viewed,monetization,true,Viewed an in-app paywall
+trial_started,monetization,false,Started a Premium trial
+subscription_started,billing,false,Started a paid subscription
+subscription_renewed,billing,false,Renewed a paid subscription
+subscription_canceled,billing,false,Canceled a paid subscription
+friend_invited,sharing,true,Invited a friend
+notification_opened,engagement,true,Opened a push notification

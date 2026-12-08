@@ -1,0 +1,23 @@
+product_analytics:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', 'dev.duckdb') }}"
+      threads: 4
+      settings: {TimeZone: UTC}
+    ci:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', 'ci.duckdb') }}"
+      threads: 4
+      settings: {TimeZone: UTC}
+    databricks:
+      type: databricks
+      catalog: "{{ env_var('DATABRICKS_CATALOG', 'workspace') }}"
+      schema: "{{ env_var('DATABRICKS_SCHEMA', 'product_analytics') }}"
+      host: "{{ env_var('DATABRICKS_HOST', 'dbc-00000000-0000.cloud.databricks.com') }}"
+      http_path: "{{ env_var('DATABRICKS_HTTP_PATH', '/sql/1.0/warehouses/0000000000000000') }}"
+      token: "{{ env_var('DATABRICKS_TOKEN', 'dapi-dummy') }}"
+      threads: 4
+      session_properties:
+        TIMEZONE: UTC

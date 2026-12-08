@@ -1,0 +1,30 @@
+# Local data, watermarks, and DuckDB databases
+data/
+*.duckdb
+*.duckdb.wal
+
+# Python virtual environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# dbt generated artifacts
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Databricks CLI local state
+.databricks/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

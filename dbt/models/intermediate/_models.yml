@@ -1,0 +1,271 @@
+models:
+  - name: int_users__customers
+    description: "Customer accounts with signup attributes and the soft-delete cutoff. Internal QA accounts are excluded."
+    columns:
+      - {name: user_id, description: "Customer account identifier."}
+      - {name: signed_up_at, description: "UTC account creation timestamp."}
+      - {name: signup_date, description: "UTC date of signup."}
+      - {name: signup_week, description: "Monday of the UTC signup week."}
+      - {name: deleted_at, description: "UTC soft-deletion timestamp. Activity before this cutoff is retained."}
+  - name: int_sessions__eligible
+    description: "Customer sessions that began before any soft deletion."
+    columns:
+      - {name: session_id, description: "App session identifier."}
+      - {name: user_id, description: "Customer account identifier."}
+      - {name: started_at, description: "UTC session start."}
+  - name: int_workouts__eligible
+    description: "Customer workouts started before any soft deletion, with completions limited to the same cutoff."
+    columns:
+      - {name: workout_id, description: "Workout identifier."}
+      - {name: user_id, description: "Customer account identifier."}
+      - {name: started_at, description: "UTC workout start."}
+      - {name: completed_at, description: "UTC completion timestamp when recorded before any soft deletion."}
+  - name: int_payments__eligible
+    description: "Customer payment attempts and settlements, including billing history for soft-deleted accounts."
+    columns:
+      - {name: payment_id, description: "Billing transaction identifier."}
+      - {name: subscription_id, description: "Source subscription identifier."}
+      - {name: user_id, description: "Customer account identifier."}
+      - {name: paid_at, description: "UTC payment attempt or settlement timestamp."}
+  - name: int_calendar_dates
+    description: "Dense UTC calendar generated with dbt_utils.date_spine for reporting months and the date dimension."
+    columns:
+      - {name: date_day, description: "UTC calendar date."}
+      - {name: week_start, description: "Monday of the UTC calendar week."}
+      - {name: month_start, description: "First UTC date of the calendar month."}
+  - name: int_events__eligible
+    description: "Canonical customer events through any soft deletion."
+    columns:
+      - name: event_id
+        description: "Append-only event identifier retained after retry deduplication."
+        data_tests:
+          - unique
+          - not_null
+      - name: user_id
+        description: "Customer account identifier."
+      - name: session_id
+        description: "App session identifier."
+      - name: event_name
+        description: "Event identifier in the tracking taxonomy."
+      - name: event_ts
+        description: "UTC event occurrence timestamp."
+  - name: int_reporting_bounds
+    description: "Observation clock and first signup date for the warehouse."
+    columns:
+      - name: first_signup_date
+        description: "Earliest customer signup date in the warehouse."
+      - name: latest_extract_at
+        description: "Conservative UTC extraction clock (minimum of per-table latest extracts across raw tables)."
+      - name: observation_end
+        description: "Exclusive UTC day boundary for reporting."
+  - name: int_reporting_months
+    description: "Fully observed UTC months."
+    columns:
+      - name: month_start
+        description: "First UTC date of the reporting month."
+        data_tests:
+          - unique
+          - not_null
+      - name: next_month_start
+        description: "Exclusive UTC boundary of the reporting month."
+  - name: int_user_activity_daily
+    description: "One row per customer and UTC day with qualifying activity."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [user_id, activity_date]
+    columns:
+      - name: user_id
+        description: "Customer account identifier."
+        data_tests:
+          - not_null
+      - name: activity_date
+        description: "UTC calendar date of qualifying activity or the rolling window endpoint."
+        data_tests:
+          - not_null
+  - name: int_trials__outcomes
+    description: "Trial subscriptions with first settlement and complete-window conversion flags."
+    columns:
+      - name: subscription_id
+        description: "Source subscription identifier."
+        data_tests:
+          - unique
+          - not_null
+      - name: user_id
+        description: "Customer account identifier."
+      - name: trial_started_at
+        description: "UTC trial start when a trial was used."
+      - name: trial_ends_at
+        description: "Scheduled UTC trial end."
+      - name: trial_date
+        description: "UTC date when this trial started."
+      - name: first_paid_at
+        description: "First settled payment timestamp for the account or trial."
+      - name: is_trial_observed
+        description: "Whether trial end and the seven-day settlement grace period have elapsed."
+      - name: converted_in_window
+        description: "Whether the trial settled a payment before its conversion deadline."
+  - name: int_users__milestones
+    description: "First observed customer milestones from signup through paid subscription."
+    columns:
+      - name: user_id
+        description: "Customer account identifier."
+        data_tests:
+          - unique
+          - not_null
+      - name: signed_up_at
+        description: "UTC account creation timestamp."
+      - name: signup_date
+        description: "UTC date of signup."
+      - name: signup_week
+        description: "Monday of the UTC signup week."
+      - name: onboarding_completed_at
+        description: "First post-signup onboarding completion."
+      - name: first_workout_at
+        description: "First completed workout after signup."
+      - name: activated_at
+        description: "Third completed workout when within seven days of signup."
+      - name: trial_started_at
+        description: "UTC trial start when a trial was used."
+      - name: first_paid_at
+        description: "First settled payment timestamp for the account or trial."
+      - name: first_trial_paid_at
+        description: "First settled payment on the account's first trial."
+      - name: is_activation_observed
+        description: "Whether seven days of activation observation have elapsed."
+  - name: int_retention__activity_weeks
+    description: "Distinct customers active in each account-relative seven-day bucket."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [user_id, weeks_since_signup]
+    columns:
+      - name: user_id
+        description: "Customer account identifier."
+        data_tests:
+          - not_null
+      - name: weeks_since_signup
+        description: "Zero-based seven-day bucket since each account's signup date."
+        data_tests:
+          - not_null
+      - name: signup_week
+        description: "Monday of the UTC signup week."
+  - name: int_subscriptions__paid_periods
+    description: "Paid coverage intervals inferred from settlements and subscription state."
+    columns:
+      - name: payment_id
+        description: "Billing transaction identifier."
+        data_tests:
+          - unique
+          - not_null
+      - name: subscription_id
+        description: "Source subscription identifier."
+      - name: user_id
+        description: "Customer account identifier."
+      - name: plan_id
+        description: "Subscription plan identifier."
+      - name: valid_from
+        description: "UTC settlement timestamp that started the paid period."
+      - name: valid_to
+        description: "Exclusive end of paid coverage."
+      - name: mrr
+        description: "Normalized subscription MRR in USD."
+  - name: int_subscriptions__monthly
+    description: "Paid subscriptions at each completed month-end."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [month_start, subscription_id]
+    columns:
+      - name: month_start
+        description: "First UTC date of the reporting month."
+        data_tests:
+          - not_null
+      - name: subscription_id
+        description: "Source subscription identifier."
+        data_tests:
+          - not_null
+      - name: user_id
+        description: "Customer account identifier."
+      - name: plan_id
+        description: "Subscription plan identifier."
+      - name: mrr
+        description: "Normalized subscription MRR in USD."
+  - name: int_mrr__user_plan_balances
+    description: "Opening and closing MRR per account and plan."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [month_start, user_id, plan_id]
+    columns:
+      - name: month_start
+        description: "First UTC date of the reporting month."
+        data_tests:
+          - not_null
+      - name: user_id
+        description: "Customer account identifier."
+        data_tests:
+          - not_null
+      - name: plan_id
+        description: "Subscription plan identifier."
+        data_tests:
+          - not_null
+      - name: starting_mrr
+        description: "Opening MRR in USD."
+      - name: ending_mrr
+        description: "Closing MRR in USD."
+  - name: int_mrr__user_balances
+    description: "Opening and closing account MRR across plans and the first paid month."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [month_start, user_id]
+    columns:
+      - name: month_start
+        description: "First UTC date of the reporting month."
+        data_tests:
+          - not_null
+      - name: user_id
+        description: "Customer account identifier."
+        data_tests:
+          - not_null
+      - name: starting_mrr
+        description: "Opening MRR in USD."
+      - name: ending_mrr
+        description: "Closing MRR in USD."
+      - name: first_paid_month
+        description: "First UTC reporting month in which the customer held positive month-end MRR."
+  - name: int_mrr__movements
+    description: "Plan-level movement contributions classified at customer grain."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [month_start, user_id, plan_id]
+    columns:
+      - name: month_start
+        description: "First UTC date of the reporting month."
+        data_tests:
+          - not_null
+      - name: user_id
+        description: "Customer account identifier."
+        data_tests:
+          - not_null
+      - name: plan_id
+        description: "Subscription plan identifier."
+        data_tests:
+          - not_null
+      - name: starting_mrr
+        description: "Opening MRR in USD."
+      - name: ending_mrr
+        description: "Closing MRR in USD."
+      - name: new_mrr
+        description: "MRR from first-time paid accounts in USD."
+      - name: expansion_mrr
+        description: "Positive plan changes from existing paid accounts, including plan transfers in."
+      - name: contraction_mrr
+        description: "MRR lost by a plan from continuing paid accounts, including transfers out."
+      - name: churned_mrr
+        description: "Opening MRR lost from accounts with no closing paid balance in USD."
+      - name: reactivation_mrr
+        description: "MRR from previously paid accounts with zero opening balance in USD."
+

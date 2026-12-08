@@ -1,0 +1,131 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-build:
+    name: Lint, Test, Extract (Postgres 17), dbt Build & Offline Databricks Check
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: trailmint
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      PG_DSN: postgresql://postgres:postgres@127.0.0.1:5432/trailmint
+      APP_PII_SALT: ci-synthetic-salt
+      LANDING_DIR: ${{ github.workspace }}/data/landing
+      STATE_DIR: ${{ github.workspace }}/data/state
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements*.txt"
+
+      - name: Install locked runtime and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Lint with ruff
+        run: ruff check .
+
+      - name: Validate Databricks bundle and workflow YAML
+        run: python scripts/validate_bundle.py
+
+      - name: Run pytest (unit + PostgreSQL 17 integration tests)
+        run: pytest -q
+
+      - name: Load synthetic Trailmint dataset into PostgreSQL 17
+        run: python -m ingestion synth --target postgres --dsn "$PG_DSN"
+
+      # Pin the extraction clock so observation_end (and every KPI) does not drift with the run date.
+      - name: Run real extractor from PostgreSQL 17 to Parquet landing (full refresh)
+        run: python -m ingestion extract --dsn "$PG_DSN" --landing local --full-refresh --extracted-at 2026-12-01T00:05:00Z
+
+      - name: Re-extract incrementally (exercises cross-batch de-duplication)
+        run: python -m ingestion extract --dsn "$PG_DSN" --landing local --extracted-at 2026-12-01T00:10:00Z
+
+      - name: Install dbt packages
+        working-directory: dbt
+        run: dbt deps
+
+      - name: Parse dbt project (databricks target, deprecations as errors)
+        working-directory: dbt
+        run: |
+          dbt parse --target databricks --no-partial-parse --show-all-deprecations --warn-error-options '{"error": ["Deprecations"]}'
+
+      - name: Parse dbt project (ci target, deprecations as errors)
+        working-directory: dbt
+        run: |
+          dbt parse --target ci --no-partial-parse --show-all-deprecations --warn-error-options '{"error": ["Deprecations"]}'
+
+      - name: Stage raw DuckDB views from landed Parquet
+        working-directory: dbt
+        run: dbt run-operation stage_landing --target ci
+
+      - name: Create empty warehouse relations for dbt unit tests
+        working-directory: dbt
+        run: dbt run --empty --target ci
+
+      - name: Build and test dbt project on DuckDB
+        working-directory: dbt
+        run: dbt build --target ci
+
+      - name: Validate MetricFlow semantic layer
+        working-directory: dbt
+        env:
+          DBT_PROFILES_DIR: .
+          DBT_TARGET: ci
+        run: |
+          mf validate-configs
+          mf query --metrics activation_rate
+
+      - name: Generate dbt documentation
+        working-directory: dbt
+        run: dbt docs generate --target ci
+
+      - name: Compile dbt models offline for Databricks and run static SQL check
+        run: |
+          python scripts/dbx_offline_compile.py --project-dir dbt --profiles-dir dbt --target databricks --target-path "$PWD/dbt/target/databricks"
+          python scripts/check_databricks_sql.py dbt/target/databricks/compiled
+
+      - name: Upload dbt docs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-docs
+          path: |
+            dbt/target/index.html
+            dbt/target/manifest.json
+            dbt/target/catalog.json
+            dbt/target/semantic_manifest.json
+            dbt/target/run_results.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Check dbt v2 parser compatibility (non-blocking)
+        working-directory: dbt
+        continue-on-error: true
+        run: dbt parse --target ci --use-v2-parser

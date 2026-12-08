@@ -1,0 +1,186 @@
+models:
+  - name: dim_users
+    description: "Customer accounts and their signup, acquisition and soft-delete attributes. Internal QA accounts are excluded."
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: user_id
+        description: "Customer account identifier."
+        data_type: "string"
+        constraints: [{type: not_null}]
+        data_tests:
+          - unique
+          - not_null
+      - name: signed_up_at
+        description: "UTC account creation timestamp."
+        data_type: "timestamp"
+      - name: signup_date
+        description: "UTC date of signup."
+        data_type: "date"
+      - name: signup_week
+        description: "Monday of the UTC signup week."
+        data_type: "date"
+      - name: country_code
+        description: "Uppercase country code, null for blank values."
+        data_type: "string"
+      - name: signup_platform
+        description: "Platform recorded at account creation."
+        data_type: "string"
+      - name: acquisition_channel
+        description: "Channel credited for signup."
+        data_type: "string"
+      - name: marketing_opt_in
+        description: "Latest marketing consent."
+        data_type: "boolean"
+      - name: birth_year
+        description: "Optional year of birth."
+        data_type: "int"
+      - name: deleted_at
+        description: "UTC soft-deletion timestamp."
+        data_type: "timestamp"
+      - name: is_deleted
+        description: "Whether a soft-deletion timestamp exists."
+        data_type: "boolean"
+  - name: dim_date
+    description: "Dense UTC calendar shared by the marts and the MetricFlow day time spine."
+    time_spine: {standard_granularity_column: date_day}
+    columns:
+      - name: date_day
+        description: "UTC calendar date."
+        granularity: day
+        data_tests:
+          - unique
+          - not_null
+      - name: week_start
+        description: "Monday of the calendar week."
+      - name: month_start
+        description: "First UTC date of the reporting month."
+  - name: dim_plans
+    description: "Latest recurring subscription plan catalog."
+    columns:
+      - name: plan_id
+        description: "Subscription plan identifier."
+        data_tests:
+          - unique
+          - not_null
+      - name: plan_name
+        description: "Display name of the plan."
+      - name: billing_interval
+        description: "Cadence of recurring billing."
+      - name: price_usd
+        description: "Listed recurring price in USD."
+      - name: trial_days
+        description: "Trial length in days for the plan."
+      - name: is_active
+        description: "Whether the plan is offered."
+  - name: fct_events
+    description: "Canonical app events for customer accounts through any soft deletion."
+    columns:
+      - name: event_id
+        description: "Append-only event identifier retained after retry deduplication."
+        data_tests:
+          - unique
+          - not_null
+      - name: user_id
+        description: "Customer account identifier."
+        data_tests:
+          - relationships:
+              arguments: {to: "ref('dim_users')", field: user_id}
+      - name: session_id
+        description: "App session identifier."
+        data_tests:
+          - relationships:
+              arguments: {to: "ref('fct_sessions')", field: session_id}
+      - name: event_name
+        description: "Event identifier in the tracking taxonomy."
+        data_tests:
+          - relationships:
+              arguments: {to: "ref('seed_event_taxonomy')", field: event_name}
+      - name: event_ts
+        description: "UTC event occurrence timestamp."
+      - name: workout_type
+        description: "Workout discipline."
+      - name: paywall_variant
+        description: "Optional paywall experiment variant."
+      - name: source_screen
+        description: "Optional app screen from which the event originated."
+      - name: plan_id
+        description: "Subscription plan identifier."
+      - name: properties_json
+        description: "Serialized event properties from landing."
+      - name: created_at
+        description: "UTC time the server recorded the event."
+      - name: _extracted_at
+        description: "UTC timestamp of the selected extraction batch."
+      - name: _batch_id
+        description: "Immutable identifier of the selected extraction batch."
+  - name: fct_sessions
+    description: "Customer sessions started before any account soft deletion."
+    columns:
+      - name: session_id
+        description: "App session identifier."
+        data_tests:
+          - unique
+          - not_null
+      - name: user_id
+        description: "Customer account identifier."
+        data_tests:
+          - relationships:
+              arguments: {to: "ref('dim_users')", field: user_id}
+      - name: platform
+        description: "Platform used in this session."
+      - name: app_version
+        description: "Client application version."
+      - name: started_at
+        description: "UTC session start."
+      - name: ended_at
+        description: "UTC session end when recorded."
+  - name: fct_workouts
+    description: "Customer workouts with completion limited to pre-deletion activity."
+    columns:
+      - name: workout_id
+        description: "Workout identifier."
+        data_tests:
+          - unique
+          - not_null
+      - name: user_id
+        description: "Customer account identifier."
+        data_tests:
+          - relationships:
+              arguments: {to: "ref('dim_users')", field: user_id}
+      - name: workout_type
+        description: "Workout discipline."
+      - name: started_at
+        description: "UTC workout start."
+      - name: completed_at
+        description: "UTC workout completion, null for unfinished workouts."
+      - name: duration_seconds
+        description: "Recorded workout duration in seconds."
+      - name: calories
+        description: "Estimated calories burned."
+  - name: fct_payments
+    description: "Customer billing transactions including failed attempts and refunds."
+    columns:
+      - name: payment_id
+        description: "Billing transaction identifier."
+        data_tests:
+          - unique
+          - not_null
+      - name: subscription_id
+        description: "Source subscription identifier."
+        data_tests:
+          - relationships:
+              arguments: {to: "ref('stg_app__subscriptions')", field: subscription_id}
+      - name: user_id
+        description: "Customer account identifier."
+        data_tests:
+          - relationships:
+              arguments: {to: "ref('dim_users')", field: user_id}
+      - name: amount_usd
+        description: "Unsigned payment attempt amount in USD."
+      - name: status
+        description: "Latest payment status: succeeded, failed or refunded."
+      - name: paid_at
+        description: "UTC payment attempt or settlement timestamp."
+      - name: provider
+        description: "Billing platform that processed the payment."

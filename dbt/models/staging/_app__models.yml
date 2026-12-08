@@ -1,0 +1,291 @@
+sources:
+  - name: app
+    description: Immutable Parquet extracts from the fictional Trailmint PostgreSQL database.
+    schema: "{{ target.schema }}_raw"
+    config:
+      loaded_at_field: _extracted_at
+      freshness:
+        warn_after: {count: 24, period: hour}
+        error_after: {count: 48, period: hour}
+    tables:
+      - name: users
+        description: Landed PostgreSQL users rows, including extraction metadata.
+      - name: sessions
+        description: Landed PostgreSQL sessions rows, including extraction metadata.
+      - name: workouts
+        description: Landed PostgreSQL workouts rows, including extraction metadata.
+      - name: plans
+        description: Landed PostgreSQL plans rows, including extraction metadata.
+      - name: subscriptions
+        description: Landed PostgreSQL subscriptions rows, including extraction metadata.
+      - name: payments
+        description: Landed PostgreSQL payments rows, including extraction metadata.
+      - name: events
+        description: Landed PostgreSQL events rows, including extraction metadata.
+
+models:
+  - name: stg_app__extract_clock
+    description: "One row with the conservative reporting clock (minimum per-table latest extract) and the newest table extract across all seven raw tables."
+    columns:
+      - name: latest_extract_at
+        description: "Minimum of the per-table latest UTC extraction timestamps across all seven raw tables, null when the landing tables are empty."
+      - name: newest_table_extract_at
+        description: "Maximum of the per-table latest UTC extraction timestamps across all seven raw tables, used to detect extraction skew."
+  - name: stg_app__users
+    description: Latest version of each account, with normalized country codes and an internal QA flag.
+    columns:
+      - name: user_id
+        description: App account identifier.
+        data_tests: [unique, not_null]
+      - name: email_sha256
+        description: Salted email hash from PostgreSQL.
+      - name: email_domain
+        description: Normalized email domain for QA detection.
+      - name: signed_up_at
+        description: UTC account creation timestamp.
+      - name: updated_at
+        description: Source update timestamp used for CDC ordering.
+      - name: country_code
+        description: Uppercase country code, null for blank values.
+      - name: signup_platform
+        description: Platform recorded at account creation.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [ios, android, web]
+      - name: acquisition_channel
+        description: Channel credited for signup.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [organic, paid_social, search, referral, partnership]
+      - name: marketing_opt_in
+        description: Latest marketing consent.
+      - name: birth_year
+        description: Optional year of birth.
+      - name: deleted_at
+        description: UTC soft-deletion timestamp.
+      - name: is_internal
+        description: Whether the email domain marks a QA account.
+      - name: _extracted_at
+        description: UTC time of the selected extraction batch.
+      - name: _batch_id
+        description: Immutable identifier of the selected extraction batch.
+  - name: stg_app__sessions
+    description: Latest source version of each session with explicit portable types.
+    columns:
+      - name: session_id
+        description: App session identifier.
+        data_tests: [unique, not_null]
+      - name: user_id
+        description: Account that opened the session.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_app__users')
+                field: user_id
+      - name: platform
+        description: Platform used in this session.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [ios, android, web]
+      - name: app_version
+        description: Client application version.
+      - name: started_at
+        description: UTC session start.
+      - name: ended_at
+        description: UTC session end when recorded.
+      - name: updated_at
+        description: Source update timestamp used for CDC ordering.
+      - name: _extracted_at
+        description: UTC time of the selected extraction batch.
+      - name: _batch_id
+        description: Immutable identifier of the selected extraction batch.
+  - name: stg_app__workouts
+    description: Latest source version of each workout with explicit portable types.
+    columns:
+      - name: workout_id
+        description: Workout identifier.
+        data_tests: [unique, not_null]
+      - name: user_id
+        description: Account that logged the workout.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_app__users')
+                field: user_id
+      - name: workout_type
+        description: Workout discipline.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [run, strength, yoga, hiit, cycling]
+      - name: started_at
+        description: UTC workout start.
+      - name: completed_at
+        description: UTC workout completion, null for unfinished workouts.
+      - name: duration_seconds
+        description: Recorded workout duration in seconds.
+      - name: calories
+        description: Estimated calories burned.
+      - name: updated_at
+        description: Source update timestamp used for CDC ordering.
+      - name: _extracted_at
+        description: UTC time of the selected extraction batch.
+      - name: _batch_id
+        description: Immutable identifier of the selected extraction batch.
+  - name: stg_app__plans
+    description: Latest source version of each plan with explicit portable types.
+    columns:
+      - name: plan_id
+        description: Subscription plan identifier.
+        data_tests: [unique, not_null]
+      - name: plan_name
+        description: Display name of the plan.
+      - name: billing_interval
+        description: Cadence of recurring billing.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [month, year]
+      - name: price_usd
+        description: Listed recurring price in USD.
+      - name: trial_days
+        description: Trial length in days for the plan.
+      - name: is_active
+        description: Whether the plan is offered.
+      - name: updated_at
+        description: Source update timestamp used for CDC ordering.
+      - name: _extracted_at
+        description: UTC time of the selected extraction batch.
+      - name: _batch_id
+        description: Immutable identifier of the selected extraction batch.
+  - name: stg_app__subscriptions
+    description: Latest version of each subscription after resolving late and overlapping extracts.
+    columns:
+      - name: subscription_id
+        description: Subscription identifier.
+        data_tests: [unique, not_null]
+      - name: user_id
+        description: Account that owns the subscription.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_app__users')
+                field: user_id
+      - name: plan_id
+        description: Latest recorded plan on the subscription.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_app__plans')
+                field: plan_id
+      - name: status
+        description: Latest subscription lifecycle status.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [trialing, active, past_due, canceled, expired]
+      - name: trial_started_at
+        description: UTC trial start when a trial was used.
+      - name: trial_ends_at
+        description: Scheduled UTC trial end.
+      - name: started_at
+        description: Source subscription start, replaced by paid start on conversion.
+      - name: current_period_start
+        description: Latest recorded billing period start.
+      - name: current_period_end
+        description: Latest recorded billing period end.
+      - name: canceled_at
+        description: Effective UTC cancellation timestamp.
+      - name: cancel_reason
+        description: Reason supplied on cancellation.
+      - name: updated_at
+        description: Source update timestamp used for CDC ordering.
+      - name: _extracted_at
+        description: UTC time of the selected extraction batch.
+      - name: _batch_id
+        description: Immutable identifier of the selected extraction batch.
+  - name: stg_app__payments
+    description: Latest source version of each payment with explicit portable types.
+    columns:
+      - name: payment_id
+        description: Billing transaction identifier.
+        data_tests: [unique, not_null]
+      - name: subscription_id
+        description: Subscription charged by the transaction.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_app__subscriptions')
+                field: subscription_id
+      - name: user_id
+        description: Account charged by the transaction.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_app__users')
+                field: user_id
+      - name: amount_usd
+        description: Unsigned payment attempt amount in USD.
+      - name: status
+        description: Latest payment status, including refund updates.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [succeeded, failed, refunded]
+      - name: paid_at
+        description: UTC payment attempt or settlement timestamp.
+      - name: provider
+        description: Billing platform that processed the payment.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [stripe, app_store, google_play]
+      - name: updated_at
+        description: Source update timestamp used for CDC ordering.
+      - name: _extracted_at
+        description: UTC time of the selected extraction batch.
+      - name: _batch_id
+        description: Immutable identifier of the selected extraction batch.
+  - name: stg_app__events
+    description: Canonical events after exact ID deduplication and two-second SDK retry grouping.
+    columns:
+      - name: event_id
+        description: Append-only event identifier retained after retry deduplication.
+        data_tests: [unique, not_null]
+      - name: user_id
+        description: Account associated with the event.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_app__users')
+                field: user_id
+      - name: session_id
+        description: Optional app session for client events.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_app__sessions')
+                field: session_id
+      - name: event_name
+        description: Event identifier in the tracking taxonomy.
+      - name: event_ts
+        description: UTC event occurrence timestamp.
+      - name: workout_type
+        description: Optional event property identifying the workout discipline.
+      - name: paywall_variant
+        description: Optional paywall experiment variant.
+      - name: source_screen
+        description: Optional app screen from which the event originated.
+      - name: plan_id
+        description: Optional subscription plan associated with the event.
+      - name: properties_json
+        description: Serialized event properties from landing.
+      - name: created_at
+        description: UTC time the server recorded the event.
+      - name: _extracted_at
+        description: UTC time of the selected extraction batch.
+      - name: _batch_id
+        description: Immutable identifier of the selected extraction batch.

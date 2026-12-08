@@ -1,0 +1,101 @@
+name: Pipeline (Databricks Free Edition)
+
+on:
+  workflow_dispatch:
+    inputs:
+      full_refresh:
+        description: "Ignore saved watermarks and extract all rows from PostgreSQL"
+        required: false
+        type: boolean
+        default: false
+  # Optional weekly schedule. Keep commented out unless a live PostgreSQL/Supabase source
+  # is active, and stagger the three portfolio repos so they do not contend for Free Edition's
+  # single 2X-Small SQL warehouse or daily compute quota.
+  # schedule:
+  #   - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: product-analytics-pipeline
+  cancel-in-progress: false
+
+jobs:
+  extract-and-build:
+    name: Deploy Bundle, Extract PostgreSQL, Upload to UC Volume & Run Lakeflow Job
+    runs-on: ubuntu-latest
+
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+      DATABRICKS_CATALOG: ${{ vars.DATABRICKS_CATALOG || 'workspace' }}
+      DATABRICKS_SCHEMA: ${{ vars.DATABRICKS_SCHEMA || 'product_analytics' }}
+      BUNDLE_VAR_warehouse_id: ${{ vars.DATABRICKS_WAREHOUSE_ID }}
+      BUNDLE_VAR_catalog: ${{ vars.DATABRICKS_CATALOG || 'workspace' }}
+      BUNDLE_VAR_schema: ${{ vars.DATABRICKS_SCHEMA || 'product_analytics' }}
+      PG_DSN: ${{ secrets.PG_DSN }}
+      APP_PII_SALT: ${{ secrets.APP_PII_SALT }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify required Databricks and PostgreSQL configuration
+        run: |
+          missing=0
+          for name in DATABRICKS_HOST DATABRICKS_TOKEN BUNDLE_VAR_warehouse_id PG_DSN APP_PII_SALT; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required environment variable/secret: $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
+
+      - name: Install locked runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Install dbt packages for bundle sync
+        working-directory: dbt
+        run: dbt deps
+
+      - name: Set up Databricks CLI
+        uses: databricks/setup-cli@1bca69a5e7bb003a1e8185ee32366bf05d3acbad # v1.30.0
+
+      - name: Validate and deploy Declarative Automation Bundle
+        run: |
+          databricks bundle validate -t free
+          databricks bundle deploy -t free
+
+      # Watermarks live durably in the UC Volume (landing/_state/app/, a sibling of the COPY INTO
+      # paths under landing/app/). With no remote state yet, `state pull` exits 0 and the first
+      # run extracts everything.
+      - name: Pull incremental watermark state from the UC Volume
+        run: python -m ingestion state pull
+
+      - name: Extract incrementally from PostgreSQL to local Parquet
+        run: |
+          if [ "${{ inputs.full_refresh }}" = "true" ]; then
+            python -m ingestion extract --landing local --full-refresh
+          else
+            python -m ingestion extract --landing local
+          fi
+
+      - name: Upload Parquet batches to Unity Catalog landing Volume
+        run: python -m ingestion upload
+
+      # Only reached when the upload succeeded, so saved watermarks never run ahead of landed data.
+      - name: Push incremental watermark state to the UC Volume
+        run: python -m ingestion state push
+
+      - name: Run Lakeflow dbt build job on Databricks Free Edition
+        run: databricks bundle run -t free dbt_build

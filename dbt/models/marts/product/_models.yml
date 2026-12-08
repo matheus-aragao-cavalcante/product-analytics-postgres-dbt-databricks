@@ -1,0 +1,166 @@
+models:
+  - name: fct_active_users_daily
+    description: "Daily and rolling distinct active customers through the last fully observed UTC day."
+    semantic_model: {enabled: true}
+    agg_time_dimension: activity_date
+    primary_entity: activity_day
+    columns:
+      - name: activity_date
+        description: "UTC calendar date of qualifying activity or the rolling window endpoint."
+        granularity: day
+        dimension: {type: time}
+        data_tests:
+          - unique
+          - not_null
+      - name: dau
+        description: "Distinct accounts with a core action that day."
+      - name: wau
+        description: "Distinct accounts with a core action in the trailing seven days."
+      - name: mau
+        description: "Distinct accounts with a core action in the trailing 28 days."
+      - name: stickiness
+        description: "DAU divided by trailing 28-day active accounts."
+    metrics:
+      - name: daily_active_users
+        label: "Daily active users"
+        type: simple
+        agg: sum
+        expr: "dau"
+        non_additive_dimension: {name: activity_date, window_agg: max}
+      - name: weekly_active_users
+        label: "Trailing 7-day active users"
+        type: simple
+        agg: sum
+        expr: "wau"
+        non_additive_dimension: {name: activity_date, window_agg: max}
+      - name: monthly_active_users
+        label: "Trailing 28-day active users"
+        type: simple
+        agg: sum
+        expr: "mau"
+        non_additive_dimension: {name: activity_date, window_agg: max}
+  - name: fct_retention_cohorts
+    description: "Weekly signup cohorts with fully observed account-relative activity buckets."
+    config:
+      contract: {enforced: true}
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [signup_week, weeks_since_signup]
+    columns:
+      - name: signup_week
+        description: "Monday of the UTC signup week."
+        data_type: "date"
+        constraints: [{type: not_null}]
+        data_tests:
+          - not_null
+      - name: weeks_since_signup
+        description: "Zero-based seven-day bucket since each account's signup date."
+        data_type: "int"
+        constraints: [{type: not_null}]
+        data_tests:
+          - not_null
+      - name: cohort_size
+        description: "Total accounts that signed up in the cohort."
+        data_type: "bigint"
+      - name: retained_users
+        description: "Cohort accounts with qualifying activity in the bucket."
+        data_type: "bigint"
+      - name: retention_rate
+        description: "Retained accounts divided by cohort size."
+        data_type: "double"
+  - name: fct_activation_funnel
+    description: "Ordered customer journey by signup week through the observation cutoff."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [signup_week, step_number]
+    columns:
+      - name: signup_week
+        description: "Monday of the UTC signup week."
+        data_tests:
+          - not_null
+      - name: step_number
+        description: "One-based order of the funnel step."
+        data_tests:
+          - not_null
+      - name: step
+        description: "Stable funnel milestone identifier."
+      - name: users_at_step
+        description: "Accounts that reached this and the preceding steps in order."
+      - name: step_conversion
+        description: "Users at this step divided by users at the preceding step."
+      - name: overall_conversion
+        description: "Users at this step divided by signup cohort size."
+
+  - name: fct_user_milestones
+    description: "One row per observed customer signup with activation and first subscription milestones."
+    semantic_model: {enabled: true, name: user_milestones}
+    agg_time_dimension: signup_date
+    columns:
+      - name: user_id
+        description: "Customer account identifier."
+        entity: {type: primary, name: customer}
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments: {to: "ref('dim_users')", field: user_id}
+      - name: signup_date
+        description: "UTC date of signup."
+        granularity: day
+        dimension: {type: time}
+      - {name: signed_up_at, description: "UTC account creation timestamp."}
+      - {name: signup_week, description: "Monday of the UTC signup week."}
+      - {name: onboarding_completed_at, description: "First post-signup onboarding completion."}
+      - {name: first_workout_at, description: "First completed workout after signup."}
+      - {name: activated_at, description: "Third completed workout when within seven days of signup."}
+      - {name: trial_started_at, description: "UTC start of the first trial."}
+      - {name: first_paid_at, description: "First settled payment timestamp for the account."}
+      - {name: first_trial_paid_at, description: "First settled payment on the account's first trial."}
+      - {name: is_activation_observed, description: "Whether seven days of activation observation have elapsed."}
+    metrics:
+      - name: eligible_signups
+        label: "Eligible signups"
+        type: simple
+        agg: sum
+        expr: "case when is_activation_observed then 1 else 0 end"
+      - name: activated_users
+        label: "Activated users"
+        type: simple
+        agg: sum
+        expr: "case when is_activation_observed and activated_at is not null then 1 else 0 end"
+  - name: fct_trials
+    description: "One row per observed trial subscription with its first settlement and conversion window."
+    semantic_model: {enabled: true, name: trial_outcomes}
+    agg_time_dimension: trial_date
+    columns:
+      - name: subscription_id
+        description: "Source subscription identifier."
+        entity: {type: primary, name: trial}
+        data_tests: [unique, not_null]
+      - name: user_id
+        description: "Customer account identifier."
+        data_tests:
+          - relationships:
+              arguments: {to: "ref('dim_users')", field: user_id}
+      - name: trial_date
+        description: "UTC date when this trial started."
+        granularity: day
+        dimension: {type: time}
+      - {name: trial_started_at, description: "UTC trial start."}
+      - {name: trial_ends_at, description: "Scheduled UTC trial end."}
+      - {name: first_paid_at, description: "First settled payment on this trial subscription."}
+      - {name: is_trial_observed, description: "Whether the trial and its seven-day settlement grace period have elapsed."}
+      - {name: converted_in_window, description: "Whether a settlement occurred before the conversion deadline."}
+    metrics:
+      - name: eligible_trials
+        label: "Eligible trials"
+        type: simple
+        agg: sum
+        expr: "case when is_trial_observed then 1 else 0 end"
+      - name: converted_trials
+        label: "Converted trials"
+        type: simple
+        agg: sum
+        expr: "case when is_trial_observed and converted_in_window then 1 else 0 end"

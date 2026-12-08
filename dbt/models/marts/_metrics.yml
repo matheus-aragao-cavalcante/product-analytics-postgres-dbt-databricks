@@ -1,0 +1,19 @@
+metrics:
+  - name: active_user_stickiness
+    label: Active user stickiness
+    description: Daily active accounts divided by trailing 28-day active accounts at the reporting period end.
+    type: ratio
+    numerator: daily_active_users
+    denominator: monthly_active_users
+  - name: activation_rate
+    label: Seven-day activation rate
+    description: Share of fully observed signups with three completed workouts within seven days.
+    type: ratio
+    numerator: activated_users
+    denominator: eligible_signups
+  - name: trial_to_paid_rate
+    label: Trial-to-paid conversion rate
+    description: Share of mature subscription trials with a settled payment before the deadline.
+    type: ratio
+    numerator: converted_trials
+    denominator: eligible_trials

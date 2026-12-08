@@ -1,0 +1,23 @@
+name: product_analytics
+version: '1.0.0'
+config-version: 2
+profile: product_analytics
+require-dbt-version: [">=1.12.0", "<1.13.0"]
+
+flags:
+  require_generic_test_arguments_property: true
+
+vars:
+  calendar_start: '2020-01-01'
+  calendar_end: '2041-01-01'
+
+models:
+  product_analytics:
+    staging:
+      +materialized: view
+      +schema: staging
+    intermediate:
+      +materialized: view
+      +schema: intermediate
+    marts:
+      +materialized: table

@@ -1,0 +1,36 @@
+resources:
+  schemas:
+    raw:
+      catalog_name: "${var.catalog}"
+      name: "${var.schema}_raw"
+      comment: "Raw tables + landing Volume (synthetic data)"
+
+  volumes:
+    landing:
+      catalog_name: "${var.catalog}"
+      schema_name: "${resources.schemas.raw.name}"
+      name: landing
+      volume_type: MANAGED
+
+  jobs:
+    dbt_build:
+      name: product_analytics_dbt_build
+      # No schedule/trigger on Free Edition; invoke via `databricks bundle run -t free dbt_build`.
+      tasks:
+        - task_key: dbt_build
+          environment_key: default
+          dbt_task:
+            project_directory: ../dbt
+            warehouse_id: "${var.warehouse_id}"
+            catalog: "${var.catalog}"
+            schema: "${var.schema}"
+            commands:
+              - "dbt run-operation stage_landing"
+              - "dbt build --exclude-resource-type unit_test"
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "5"
+            dependencies:
+              - "dbt-databricks>=1.13.1,<1.14"
+              - "dbt-core>=1.12.0,<1.13"

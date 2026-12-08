@@ -1,0 +1,22 @@
+snapshots:
+  - name: snap_subscriptions
+    description: SCD2 observations of the latest source subscription state on each dbt run.
+    relation: ref('stg_app__subscriptions')
+    config:
+      schema: snapshots
+      unique_key: subscription_id
+      strategy: timestamp
+      updated_at: updated_at
+      dbt_valid_to_current: "cast('9999-12-31' as timestamp)"
+      hard_deletes: ignore
+    columns:
+      - name: subscription_id
+        description: Stable source subscription identifier across observed versions.
+        data_tests: [not_null]
+      - name: dbt_scd_id
+        description: Unique identifier for the observed subscription version.
+        data_tests: [unique, not_null]
+      - name: dbt_valid_from
+        description: Source update timestamp at which this version became valid.
+      - name: dbt_valid_to
+        description: Exclusive end of the version, with year 9999 marking the current row.

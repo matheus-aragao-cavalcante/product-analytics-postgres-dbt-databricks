@@ -1,0 +1,11 @@
+# Top-level runtime dependencies (compile lockfile with:
+#   uv pip compile --universal --python-version 3.12 requirements.in -o requirements.txt)
+dbt-core>=1.12.0,<1.13
+dbt-duckdb>=1.11.1,<1.12
+dbt-databricks>=1.13.1,<1.14
+dbt-metricflow>=0.16.0,<0.17
+duckdb>=2.0.1,<2.1
+pyarrow>=18.0.0
+requests>=2.32.0
+databricks-sdk
+psycopg[binary]>=3.2.0

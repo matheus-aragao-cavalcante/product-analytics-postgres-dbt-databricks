@@ -1,0 +1,94 @@
+models:
+  - name: fct_mrr_monthly
+    description: "Month-end MRR bridge by plan over fully observed calendar months."
+    config:
+      contract: {enforced: true}
+    semantic_model: {enabled: true}
+    agg_time_dimension: month_start
+    primary_entity: plan_month
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [month_start, plan_id]
+    columns:
+      - name: month_start
+        description: "First UTC date of the reporting month."
+        data_type: "date"
+        constraints: [{type: not_null}]
+        granularity: month
+        dimension: {type: time}
+        data_tests:
+          - not_null
+      - name: plan_id
+        description: "Subscription plan identifier."
+        data_type: "string"
+        constraints: [{type: not_null}]
+        dimension: {type: categorical}
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: "ref('dim_plans')", field: plan_id}
+      - name: starting_mrr
+        description: "Opening MRR in USD."
+        data_type: "decimal(18,2)"
+      - name: new_mrr
+        description: "MRR from first-time paid accounts in USD."
+        data_type: "decimal(18,2)"
+      - name: expansion_mrr
+        description: "Positive plan changes from existing paid accounts, including plan transfers in."
+        data_type: "decimal(18,2)"
+      - name: contraction_mrr
+        description: "MRR lost by a plan from continuing paid accounts, including transfers out."
+        data_type: "decimal(18,2)"
+      - name: churned_mrr
+        description: "Opening MRR lost from accounts with no closing paid balance in USD."
+        data_type: "decimal(18,2)"
+      - name: reactivation_mrr
+        description: "MRR from previously paid accounts with zero opening balance in USD."
+        data_type: "decimal(18,2)"
+      - name: ending_mrr
+        description: "Closing MRR in USD."
+        data_type: "decimal(18,2)"
+    metrics:
+      - name: ending_mrr
+        label: "Ending MRR (USD)"
+        type: simple
+        agg: sum
+        expr: "ending_mrr"
+        non_additive_dimension: {name: month_start, window_agg: max}
+      - name: new_mrr
+        label: "New MRR (USD)"
+        type: simple
+        agg: sum
+        expr: "new_mrr"
+      - name: churned_mrr
+        label: "Churned MRR (USD)"
+        type: simple
+        agg: sum
+        expr: "churned_mrr"
+  - name: fct_subscription_churn_monthly
+    description: "Monthly customer churn and revenue retention for the opening paid base."
+    columns:
+      - name: month_start
+        description: "First UTC date of the reporting month."
+        data_tests:
+          - unique
+          - not_null
+      - name: opening_logos
+        description: "Accounts with positive opening MRR."
+      - name: churned_logos
+        description: "Opening paid accounts with zero closing MRR."
+      - name: opening_mrr
+        description: "Opening paid base MRR in USD."
+      - name: logo_churned_mrr
+        description: "MRR lost from churned accounts in USD."
+      - name: logo_contraction_mrr
+        description: "Net MRR lost from contracting accounts that stayed subscribed in USD."
+      - name: retained_mrr
+        description: "Closing MRR from the opening accounts in USD, including expansion."
+      - name: logo_churn_rate
+        description: "Churned accounts divided by opening paid accounts."
+      - name: gross_revenue_churn_rate
+        description: "Lost MRR from logo churn and contraction divided by opening MRR."
+      - name: net_revenue_retention
+        description: "Closing MRR from the opening paid accounts divided by opening MRR."

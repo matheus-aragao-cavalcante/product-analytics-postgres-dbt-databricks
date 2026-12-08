@@ -1,0 +1,16 @@
+exposures:
+  - name: product_health
+    label: Product Health
+    type: dashboard
+    maturity: low
+    description: Planned Databricks AI/BI dashboard for product engagement, trial conversion and recurring revenue.
+    depends_on:
+      - ref('fct_active_users_daily')
+      - ref('fct_activation_funnel')
+      - ref('fct_retention_cohorts')
+      - ref('fct_mrr_monthly')
+      - ref('fct_subscription_churn_monthly')
+      - metric('activation_rate')
+      - metric('trial_to_paid_rate')
+    owner:
+      name: Matheus Aragão Cavalcante

@@ -1,0 +1,17 @@
+seeds:
+  - name: seed_event_taxonomy
+    description: Tracking dictionary that defines which canonical events qualify as user activity.
+    config:
+      column_types:
+        is_core_action: boolean
+    columns:
+      - name: event_name
+        description: Event name sent by the app or billing system.
+        data_tests: [unique, not_null]
+      - name: category
+        description: Product area responsible for the event.
+      - name: is_core_action
+        description: Whether the event qualifies for active-user and retention metrics.
+        data_tests: [not_null]
+      - name: description
+        description: Human-readable meaning of the tracked event.

@@ -1,0 +1,5 @@
+# Top-level dev/CI dependencies (compile lockfile with:
+#   uv pip compile --universal --python-version 3.12 requirements-dev.in -o requirements-dev.txt)
+pytest>=8.0.0
+ruff>=0.8.0
+sqlglot>=25.0.0
