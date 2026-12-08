@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From app database to trusted product metrics</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #070C16; overflow: hidden; font-family: "Segoe UI", Inter, Arial, sans-serif; }
+  #wrap { position: fixed; inset: 0; display: grid; place-items: center; }
+  canvas { width: min(100vw, calc(100vh * 16 / 9)); height: auto; aspect-ratio: 16 / 9; display: block; }
+  #ui { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
+        background: rgba(15, 24, 41, 0.88); border: 1px solid #22304A; border-radius: 12px; padding: 8px 10px; opacity: 0.25; transition: opacity .2s; }
+  #ui:hover, #ui.busy { opacity: 1; }
+  #ui button { font: 600 14px "Segoe UI", Arial, sans-serif; color: #0B1220; background: #F2C811; border: 0; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  #ui button.ghost { background: transparent; color: #E6EDF3; border: 1px solid #22304A; }
+  #ui.busy button { pointer-events: none; opacity: .5; }
+  #status { color: #8B949E; font-size: 13px; min-width: 120px; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="stage" width="1920" height="1080" aria-label="From app database to trusted product metrics"></canvas></div>
+<div id="ui"><button id="play" class="ghost">Pause</button><button id="restart" class="ghost">Restart</button><button id="export">Export MP4</button><span id="status"></span></div>
+<script src="vendor/mediabunny.min.cjs"></script>
+<script>
+window.CONFIG = {
+  repo: 'product-analytics-postgres-dbt-databricks',
+  title: 'From app database to trusted product metrics',
+  flow: ['PostgreSQL', 'Parquet', 'Databricks + dbt', 'Activation · Retention · MRR'],
+  tags: ['Open source', 'Free tier', 'CI-tested'],
+  tagline: 'One definition of active, retained and churned',
+  glyph: 'db', sourceColor: '#4169E1',
+  sourceName: 'PostgreSQL', sourceKind: 'Trailmint fitness app (fictional)',
+  batches: 'Incremental extract · 3 batches · PII hashed in-database',
+  engines: 'DuckDB in CI · Databricks Free Edition',
+  stages: [
+    { a: 'Landing', b: 'Parquet files', color: '#4169E1' },
+    { a: 'Bronze', b: 'COPY INTO', color: '#FF3621' },
+    { a: 'Silver', b: 'dbt staging', color: '#FF694B' },
+    { a: 'Gold', b: 'dbt marts', color: '#F2C811' },
+  ],
+  landing: [{"name": "events", "rows": 304585}, {"name": "sessions", "rows": 78143}, {"name": "workouts", "rows": 51109}, {"name": "users", "rows": 6032}, {"name": "payments", "rows": 969}, {"name": "subscriptions", "rows": 528}, {"name": "plans", "rows": 6}], models: [{"id": "model.product_analytics.int_calendar_dates", "name": "int_calendar_dates", "layer": "intermediate", "deps": [], "contract": false}, {"id": "model.product_analytics.int_events__eligible", "name": "int_events__eligible", "layer": "intermediate", "deps": ["model.product_analytics.stg_app__events", "model.product_analytics.int_users__customers", "model.product_analytics.int_sessions__eligible"], "contract": false}, {"id": "model.product_analytics.int_mrr__movements", "name": "int_mrr__movements", "layer": "intermediate", "deps": ["model.product_analytics.int_mrr__user_plan_balances", "model.product_analytics.int_mrr__user_balances"], "contract": false}, {"id": "model.product_analytics.int_mrr__user_balances", "name": "int_mrr__user_balances", "layer": "intermediate", "deps": ["model.product_analytics.int_subscriptions__monthly", "model.product_analytics.int_mrr__user_plan_balances"], "contract": false}, {"id": "model.product_analytics.int_mrr__user_plan_balances", "name": "int_mrr__user_plan_balances", "layer": "intermediate", "deps": ["model.product_analytics.int_subscriptions__monthly", "model.product_analytics.int_reporting_months"], "contract": false}, {"id": "model.product_analytics.int_payments__eligible", "name": "int_payments__eligible", "layer": "intermediate", "deps": ["model.product_analytics.stg_app__payments", "model.product_analytics.int_users__customers"], "contract": false}, {"id": "model.product_analytics.int_reporting_bounds", "name": "int_reporting_bounds", "layer": "intermediate", "deps": ["model.product_analytics.int_users__customers", "model.product_analytics.stg_app__extract_clock"], "contract": false}, {"id": "model.product_analytics.int_reporting_months", "name": "int_reporting_months", "layer": "intermediate", "deps": ["model.product_analytics.int_calendar_dates", "model.product_analytics.int_reporting_bounds"], "contract": false}, {"id": "model.product_analytics.int_retention__activity_weeks", "name": "int_retention__activity_weeks", "layer": "intermediate", "deps": ["model.product_analytics.int_users__customers", "model.product_analytics.int_user_activity_daily"], "contract": false}, {"id": "model.product_analytics.int_sessions__eligible", "name": "int_sessions__eligible", "layer": "intermediate", "deps": ["model.product_analytics.stg_app__sessions", "model.product_analytics.int_users__customers"], "contract": false}, {"id": "model.product_analytics.int_subscriptions__monthly", "name": "int_subscriptions__monthly", "layer": "intermediate", "deps": ["model.product_analytics.int_reporting_months", "model.product_analytics.int_subscriptions__paid_periods"], "contract": false}, {"id": "model.product_analytics.int_subscriptions__paid_periods", "name": "int_subscriptions__paid_periods", "layer": "intermediate", "deps": ["model.product_analytics.stg_app__plans", "model.product_analytics.int_payments__eligible", "model.product_analytics.stg_app__subscriptions", "model.product_analytics.int_reporting_bounds"], "contract": false}, {"id": "model.product_analytics.int_trials__outcomes", "name": "int_trials__outcomes", "layer": "intermediate", "deps": ["model.product_analytics.stg_app__subscriptions", "model.product_analytics.int_users__customers", "model.product_analytics.int_reporting_bounds", "model.product_analytics.int_payments__eligible"], "contract": false}, {"id": "model.product_analytics.int_users__customers", "name": "int_users__customers", "layer": "intermediate", "deps": ["model.product_analytics.stg_app__users"], "contract": false}, {"id": "model.product_analytics.int_users__milestones", "name": "int_users__milestones", "layer": "intermediate", "deps": ["model.product_analytics.int_events__eligible", "model.product_analytics.int_users__customers", "model.product_analytics.int_reporting_bounds", "model.product_analytics.int_workouts__eligible", "model.product_analytics.int_trials__outcomes", "model.product_analytics.int_payments__eligible"], "contract": false}, {"id": "model.product_analytics.int_user_activity_daily", "name": "int_user_activity_daily", "layer": "intermediate", "deps": ["model.product_analytics.int_events__eligible", "model.product_analytics.int_users__customers", "model.product_analytics.int_reporting_bounds"], "contract": false}, {"id": "model.product_analytics.int_workouts__eligible", "name": "int_workouts__eligible", "layer": "intermediate", "deps": ["model.product_analytics.stg_app__workouts", "model.product_analytics.int_users__customers"], "contract": false}, {"id": "model.product_analytics.dim_date", "name": "dim_date", "layer": "marts", "deps": ["model.product_analytics.int_calendar_dates"], "contract": false}, {"id": "model.product_analytics.dim_plans", "name": "dim_plans", "layer": "marts", "deps": ["model.product_analytics.stg_app__plans"], "contract": false}, {"id": "model.product_analytics.dim_users", "name": "dim_users", "layer": "marts", "deps": ["model.product_analytics.int_users__customers"], "contract": true}, {"id": "model.product_analytics.fct_events", "name": "fct_events", "layer": "marts", "deps": ["model.product_analytics.int_events__eligible"], "contract": false}, {"id": "model.product_analytics.fct_payments", "name": "fct_payments", "layer": "marts", "deps": ["model.product_analytics.int_payments__eligible"], "contract": false}, {"id": "model.product_analytics.fct_sessions", "name": "fct_sessions", "layer": "marts", "deps": ["model.product_analytics.int_sessions__eligible"], "contract": false}, {"id": "model.product_analytics.fct_workouts", "name": "fct_workouts", "layer": "marts", "deps": ["model.product_analytics.int_workouts__eligible"], "contract": false}, {"id": "model.product_analytics.fct_activation_funnel", "name": "fct_activation_funnel", "layer": "marts", "deps": ["model.product_analytics.fct_user_milestones"], "contract": false}, {"id": "model.product_analytics.fct_active_users_daily", "name": "fct_active_users_daily", "layer": "marts", "deps": ["model.product_analytics.dim_date", "model.product_analytics.int_reporting_bounds", "model.product_analytics.int_user_activity_daily"], "contract": false}, {"id": "model.product_analytics.fct_retention_cohorts", "name": "fct_retention_cohorts", "layer": "marts", "deps": ["model.product_analytics.dim_users", "model.product_analytics.int_reporting_bounds", "model.product_analytics.dim_date", "model.product_analytics.int_retention__activity_weeks"], "contract": true}, {"id": "model.product_analytics.fct_trials", "name": "fct_trials", "layer": "marts", "deps": ["model.product_analytics.int_trials__outcomes"], "contract": false}, {"id": "model.product_analytics.fct_user_milestones", "name": "fct_user_milestones", "layer": "marts", "deps": ["model.product_analytics.int_users__milestones"], "contract": false}, {"id": "model.product_analytics.fct_mrr_monthly", "name": "fct_mrr_monthly", "layer": "marts", "deps": ["model.product_analytics.int_reporting_months", "model.product_analytics.dim_plans", "model.product_analytics.int_mrr__movements"], "contract": true}, {"id": "model.product_analytics.fct_subscription_churn_monthly", "name": "fct_subscription_churn_monthly", "layer": "marts", "deps": ["model.product_analytics.int_mrr__user_balances", "model.product_analytics.int_reporting_months"], "contract": false}, {"id": "model.product_analytics.stg_app__events", "name": "stg_app__events", "layer": "staging", "deps": [], "contract": false}, {"id": "model.product_analytics.stg_app__extract_clock", "name": "stg_app__extract_clock", "layer": "staging", "deps": [], "contract": false}, {"id": "model.product_analytics.stg_app__payments", "name": "stg_app__payments", "layer": "staging", "deps": [], "contract": false}, {"id": "model.product_analytics.stg_app__plans", "name": "stg_app__plans", "layer": "staging", "deps": [], "contract": false}, {"id": "model.product_analytics.stg_app__sessions", "name": "stg_app__sessions", "layer": "staging", "deps": [], "contract": false}, {"id": "model.product_analytics.stg_app__subscriptions", "name": "stg_app__subscriptions", "layer": "staging", "deps": [], "contract": false}, {"id": "model.product_analytics.stg_app__users", "name": "stg_app__users", "layer": "staging", "deps": [], "contract": false}, {"id": "model.product_analytics.stg_app__workouts", "name": "stg_app__workouts", "layer": "staging", "deps": [], "contract": false}],
+  tests: 116, unit: 9, pytest: 42, metrics: 13,
+  valueNote: 'November 2026 · synthetic data',
+  kpis: [
+    { label: '7-day activation', value: 35.9, fmt: (v) => v.toFixed(1) + '%', note: '5,843 eligible signups' },
+    { label: 'Trial → paid', value: 43.5, fmt: (v) => v.toFixed(1) + '%', note: '416 eligible trials' },
+    { label: 'Stickiness (DAU / MAU)', value: 10.7, fmt: (v) => v.toFixed(1) + '%', note: '222 DAU · 2,068 MAU' },
+    { label: 'Net revenue retention', value: 94.3, fmt: (v) => v.toFixed(1) + '%', note: 'Ending MRR $1,176.19' },
+  ],
+  chartTitle: 'Weekly signup cohorts: share still active',
+  chartSub: 'fct_retention_cohorts · e.g. Oct 19 cohort: 79 signups, 32.9% back in week 1',
+  cohorts: [
+    ['Sep 21', 92, [25.0, 30.4, 26.1, 25.0, 16.3, 16.3, 18.5, 16.3]],
+    ['Sep 28', 100, [36.0, 24.0, 32.0, 21.0, 19.0, 14.0, 18.0]],
+    ['Oct 5', 88, [38.6, 35.2, 23.9, 20.5, 18.2, 17.0]],
+    ['Oct 12', 87, [35.6, 43.7, 35.6, 20.7, 21.8]],
+    ['Oct 19', 79, [32.9, 26.6, 25.3, 22.8]],
+    ['Oct 26', 86, [36.0, 36.0, 29.1]],
+    ['Nov 2', 97, [27.8, 26.8]],
+    ['Nov 9', 105, [31.4]],
+    ['Nov 16', 89, []],
+  ],
+  chart(A, x, y, w, h, t) {
+    const rows = this.cohorts, lab = 74, sz = 62, cols = 8, gap = 3;
+    const cw = (w - lab - sz) / cols, hdr = 26, rh = Math.min(30, (h - hdr - 8) / rows.length);
+    const ramp = ['#17233A', '#3A3B2C', '#7A6520', '#C29E12', '#F2C811'];
+    A.text('cohort', x, y + 18, { size: 16, color: A.COL.dim });
+    A.text('size', x + lab + sz - 10, y + 18, { size: 16, color: A.COL.dim, align: 'right' });
+    for (let c = 0; c < cols; c++) A.text('W' + (c + 1), x + lab + sz + c * cw + cw / 2, y + 18, { size: 16, color: A.COL.dim, align: 'center' });
+    rows.forEach(([name, size, vals], r) => {
+      const yy = y + hdr + r * rh, k = A.P(t, 10.8 + r * 0.06, 0.4);
+      A.text(name, x, yy + rh / 2 + 6, { size: 17, color: A.COL.muted, alpha: k });
+      A.text(String(size), x + lab + sz - 10, yy + rh / 2 + 6, { size: 17, color: A.COL.muted, alpha: k, align: 'right' });
+      vals.forEach((v, c) => {
+        const q = A.P(t, 11.0 + c * 0.28 + r * 0.05, 0.5); if (q <= 0) return;
+        const cx = x + lab + sz + c * cw, f = A.clamp((v - 10) / 35);
+        A.ctx.save(); A.ctx.globalAlpha *= q; A.rr(cx + gap / 2, yy + gap / 2, cw - gap, rh - gap, 4); A.ctx.fillStyle = A.rampColor(ramp, f); A.ctx.fill(); A.ctx.restore();
+        A.text(Math.round(v) + '%', cx + cw / 2, yy + rh / 2 + 6, { size: 15, weight: 600, align: 'center', alpha: q, color: f > 0.62 ? '#0B1220' : '#E6EDF3' });
+      });
+    });
+  },
+};
+
+</script>
+<script>
+/* Living-poster engine: one continuous 1920x1080 scene, renderFrame(t) is a pure function of time. */
+(function () {
+  'use strict';
+  const C = window.CONFIG;
+  const W = 1920, H = 1080, FPS = 30, DURATION = 18;
+  const canvas = document.getElementById('stage');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  const COL = {
+    bg: '#0B1220', panel: '#0F1829', panel2: '#131E33', line: '#22304A', text: '#E6EDF3', muted: '#8B949E',
+    dim: '#5B6577', accent: '#F2C811', ok: '#3FB950', dbt: '#FF694B', dbx: '#FF3621', duck: '#FFF000', blue: '#58A6FF',
+  };
+  const FONT = '"Segoe UI", Inter, Arial, sans-serif';
+  const MONO = '"Cascadia Mono", Consolas, "Segoe UI Mono", monospace';
+
+  // ---------- math ----------
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const P = (t, start, dur) => ease(clamp((t - start) / dur));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  function rng(seed) { return function () { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let x = Math.imul(seed ^ (seed >>> 15), 1 | seed); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
+  function hex(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  function mix(a, b, k) { const x = hex(a), y = hex(b); return 'rgb(' + x.map((v, i) => Math.round(lerp(v, y[i], k))).join(',') + ')'; }
+  function rampColor(stops, k) { k = clamp(k); const s = (stops.length - 1) * k; const i = Math.min(stops.length - 2, Math.floor(s)); return mix(stops[i], stops[i + 1], s - i); }
+  function fmtNum(v, d = 0) { return v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+
+  // ---------- drawing ----------
+  function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+  function text(s, x, y, o = {}) {
+    ctx.save();
+    ctx.globalAlpha *= o.alpha == null ? 1 : o.alpha;
+    ctx.font = (o.weight || 400) + ' ' + (o.size || 22) + 'px ' + (o.mono ? MONO : FONT);
+    ctx.fillStyle = o.color || COL.text; ctx.textAlign = o.align || 'left'; ctx.textBaseline = o.base || 'alphabetic';
+    if (o.maxW) { let sz = o.size || 22; while (ctx.measureText(s).width > o.maxW && sz > 12) { sz -= 1; ctx.font = (o.weight || 400) + ' ' + sz + 'px ' + (o.mono ? MONO : FONT); } }
+    if (o.spacing) ctx.letterSpacing = o.spacing + 'px';
+    ctx.fillText(s, x, y); const w = ctx.measureText(s).width; ctx.restore(); return w;
+  }
+  function measure(s, size, weight = 400, mono = false) { ctx.save(); ctx.font = weight + ' ' + size + 'px ' + (mono ? MONO : FONT); const w = ctx.measureText(s).width; ctx.restore(); return w; }
+  function panel(x, y, w, h, a) { ctx.save(); ctx.globalAlpha *= a; rr(x, y, w, h, 18); ctx.fillStyle = COL.panel; ctx.fill(); ctx.strokeStyle = COL.line; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore(); }
+  function sectionLabel(n, s, x, y, a) { ctx.save(); ctx.globalAlpha *= a; rr(x, y - 22, 30, 30, 8); ctx.fillStyle = COL.accent; ctx.fill(); text(String(n), x + 15, y, { size: 19, weight: 700, color: COL.bg, align: 'center' }); text(s, x + 42, y, { size: 19, weight: 600, color: COL.muted, spacing: 2 }); ctx.restore(); }
+  function check(x, y, s, color, a) { ctx.save(); ctx.globalAlpha *= a; ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, s / 7); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(x - s * 0.35, y); ctx.lineTo(x - s * 0.08, y + s * 0.28); ctx.lineTo(x + s * 0.4, y - s * 0.3); ctx.stroke(); ctx.restore(); }
+
+  function glyph(kind, x, y, s, a) {
+    ctx.save(); ctx.globalAlpha *= a; ctx.strokeStyle = C.sourceColor; ctx.lineWidth = 3; ctx.fillStyle = 'rgba(255,255,255,0.03)';
+    if (kind === 'db') {
+      const w = s * 0.8, h = s, rx = w / 2, ry = s * 0.14;
+      ctx.beginPath(); ctx.ellipse(x, y - h / 2 + ry, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - rx, y - h / 2 + ry); ctx.lineTo(x - rx, y + h / 2 - ry); ctx.ellipse(x, y + h / 2 - ry, rx, ry, 0, Math.PI, 0, true); ctx.lineTo(x + rx, y - h / 2 + ry); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI); ctx.stroke();
+    } else if (kind === 'erp') {
+      for (let i = 0; i < 3; i++) { rr(x - s * 0.45 + i * 6, y - s * 0.45 + i * 6, s * 0.75, s * 0.75, 6); ctx.stroke(); }
+      ctx.beginPath(); for (let i = 0; i < 3; i++) { ctx.moveTo(x - s * 0.25, y - s * 0.12 + i * 12); ctx.lineTo(x + s * 0.2, y - s * 0.12 + i * 12); } ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(x, y - s * 0.18, s * 0.2, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y + s * 0.45, s * 0.38, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x + s * 0.38, y - s * 0.05, s * 0.12, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x - s * 0.38, y - s * 0.05, s * 0.12, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ---------- static layout data ----------
+  const L = { m: 64, top: 236, bot: 992, left: [64, 436], center: [528, 676], right: [1232, 624] };
+
+  // dbt DAG layout from the real manifest lineage
+  const layers = ['staging', 'intermediate', 'marts'];
+  const dag = (function () {
+    const byId = {}; C.models.forEach((m) => (byId[m.id] = m));
+    const rank = {};
+    function r(id) { if (rank[id] != null) return rank[id]; const m = byId[id]; rank[id] = 0; let v = 0; (m.deps || []).forEach((d) => { if (byId[d]) v = Math.max(v, r(d) + 1); }); rank[id] = v; return v; }
+    C.models.forEach((m) => r(m.id));
+    const maxRank = Math.max(...Object.values(rank));
+    const cx = L.center[0], y0 = 470, y1 = 836;
+    const colX = { staging: cx + 70, intermediate: cx + 196, marts: cx + 316 };
+    const nodes = {};
+    layers.forEach((ly) => {
+      const list = C.models.filter((m) => m.layer === ly).sort((a, b) => rank[a.id] - rank[b.id] || a.name.localeCompare(b.name));
+      const n = list.length, step = n > 1 ? (y1 - y0) / (n - 1) : 0;
+      list.forEach((m, i) => (nodes[m.id] = { m, x: colX[ly], y: n > 1 ? y0 + i * step : (y0 + y1) / 2, rank: rank[m.id] }));
+    });
+    // reorder marts by mean dep y so edges cross less
+    const marts = Object.values(nodes).filter((n) => n.m.layer === 'marts');
+    marts.forEach((n) => { const ys = n.m.deps.filter((d) => nodes[d]).map((d) => nodes[d].y); n.key = ys.length ? ys.reduce((a, b) => a + b) / ys.length : 0; });
+    const ys = marts.map((n) => n.y).sort((a, b) => a - b); marts.sort((a, b) => a.key - b.key).forEach((n, i) => (n.y = ys[i]));
+    const edges = []; Object.values(nodes).forEach((n) => n.m.deps.forEach((d) => nodes[d] && edges.push([nodes[d], n])));
+    return { nodes: Object.values(nodes), edges, maxRank, colX, counts: Object.fromEntries(layers.map((l) => [l, C.models.filter((m) => m.layer === l).length])) };
+  })();
+  const nodeStart = (n) => 5.2 + (n.rank / Math.max(1, dag.maxRank)) * 4.0;
+
+  // ---------- scene parts ----------
+  function background(t) {
+    ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
+    const g = ctx.createRadialGradient(W * 0.62, H * 0.42, 50, W * 0.62, H * 0.42, 1100);
+    g.addColorStop(0, 'rgba(242,200,17,0.06)'); g.addColorStop(1, 'rgba(242,200,17,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(230,237,243,0.035)'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let x = 0; x <= W; x += 48) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); }
+    for (let y = 0; y <= H; y += 48) { ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); }
+    ctx.stroke();
+  }
+
+  function header(t) {
+    const a = P(t, 0.1, 0.9), dy = (1 - a) * 18;
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.fillStyle = COL.accent; rr(L.m, 70 + dy, 8, 96, 4); ctx.fill();
+    text(C.title, L.m + 30, 124 + dy, { size: 58, weight: 700, maxW: 1180 });
+    ctx.restore();
+    const b = P(t, 0.6, 0.9);
+    ctx.save(); ctx.globalAlpha = b;
+    let x = L.m + 30; const y = 170;
+    C.flow.forEach((s, i) => { if (i) { x += 14; text('→', x, y, { size: 26, color: COL.accent, weight: 600 }); x += 40; } x += text(s, x, y, { size: 26, color: COL.muted, weight: 500 }); });
+    ctx.restore();
+    // tags
+    let tx = W - L.m;
+    C.tags.slice().reverse().forEach((s, i) => {
+      const k = P(t, 0.9 + i * 0.15, 0.6); const w = measure(s, 20, 600) + 36; tx -= w;
+      ctx.save(); ctx.globalAlpha = k; rr(tx, 84, w, 42, 21); ctx.fillStyle = 'rgba(242,200,17,0.08)'; ctx.fill(); ctx.strokeStyle = 'rgba(242,200,17,0.45)'; ctx.lineWidth = 1.5; ctx.stroke();
+      text(s, tx + w / 2, 112, { size: 20, weight: 600, color: COL.accent, align: 'center' }); ctx.restore(); tx -= 12;
+    });
+    const k = P(t, 1.3, 0.8);
+    text(C.tagline, W - L.m, 170, { size: 22, color: COL.muted, align: 'right', alpha: k });
+  }
+
+  function source(t) {
+    const [x, w] = L.left, y = L.top, h = L.bot - L.top;
+    const a = P(t, 0.8, 0.8); if (a <= 0) return;
+    panel(x, y, w, h, a);
+    sectionLabel(1, 'SOURCE SYSTEM', x + 24, y + 46, a);
+    ctx.save(); ctx.globalAlpha = a;
+    glyph(C.glyph, x + 56, y + 118, 56, 1);
+    text(C.sourceName, x + 104, y + 112, { size: 32, weight: 700, maxW: w - 124 });
+    text(C.sourceKind, x + 104, y + 142, { size: 19, color: COL.muted, maxW: w - 124 });
+    ctx.restore();
+    const rows = C.landing.slice(0, 8); const rest = C.landing.slice(8);
+    const top = y + 196, step = 46;
+    text('table', x + 28, top - 14, { size: 17, color: COL.dim, alpha: a, spacing: 1 });
+    text('rows landed', x + w - 28, top - 14, { size: 17, color: COL.dim, alpha: a, align: 'right', spacing: 1 });
+    const maxRows = Math.max(...C.landing.map((r) => r.rows));
+    rows.forEach((r, i) => {
+      const s0 = 1.4 + i * 0.22, k = P(t, s0, 0.5), c = P(t, s0 + 0.1, 2.2);
+      const yy = top + 24 + i * step;
+      text(r.name, x + 28, yy, { size: 20, mono: true, alpha: k, maxW: 230 });
+      text(fmtNum(Math.round(r.rows * c)), x + w - 28, yy, { size: 21, weight: 600, align: 'right', alpha: k });
+      ctx.save(); ctx.globalAlpha = k * 0.9; rr(x + 28, yy + 11, w - 56, 4, 2); ctx.fillStyle = COL.line; ctx.fill();
+      const bw = (w - 56) * Math.max(0.02, Math.sqrt(r.rows / maxRows)) * c; rr(x + 28, yy + 11, bw, 4, 2); ctx.fillStyle = C.sourceColor; ctx.fill(); ctx.restore();
+    });
+    let yy = top + 24 + rows.length * step;
+    if (rest.length) { text('+ ' + rest.length + ' smaller tables (' + fmtNum(rest.reduce((q, r) => q + r.rows, 0)) + ' rows)', x + 28, yy - 4, { size: 17, color: COL.muted, alpha: P(t, 3.2, 0.6), maxW: w - 56 }); yy += 26; }
+    const total = C.landing.reduce((s, r) => s + r.rows, 0), kt = P(t, 3.4, 0.8);
+    ctx.save(); ctx.globalAlpha = kt; ctx.strokeStyle = COL.line; ctx.beginPath(); ctx.moveTo(x + 28, h + y - 150); ctx.lineTo(x + w - 28, h + y - 150); ctx.stroke(); ctx.restore();
+    text(fmtNum(Math.round(total * P(t, 1.6, 2.6))), x + 28, y + h - 92, { size: 46, weight: 700, alpha: kt });
+    text('rows landed as typed Parquet', x + 28, y + h - 60, { size: 20, color: COL.muted, alpha: kt });
+    text(C.batches, x + 28, y + h - 30, { size: 19, color: COL.dim, alpha: kt, maxW: w - 56 });
+  }
+
+  // central pipeline row
+  const stages = () => C.stages;
+  function pipeline(t) {
+    const [x, w] = L.center, y = L.top, h = L.bot - L.top;
+    const a = P(t, 2.2, 0.8); if (a <= 0) return;
+    panel(x, y, w, h, a);
+    sectionLabel(2, 'LAKEHOUSE + dbt', x + 24, y + 46, a);
+    text(C.engines, x + w - 24, y + 46, { size: 18, color: COL.muted, align: 'right', alpha: a });
+    const st = stages(), n = st.length, gap = 26, pw = (w - 48 - gap * (n - 1)) / n, py = y + 74, ph = 84;
+    // flow line + particles
+    const lineY = py + ph / 2;
+    st.forEach((s, i) => {
+      const k = P(t, 2.6 + i * 0.45, 0.6), px = x + 24 + i * (pw + gap);
+      ctx.save(); ctx.globalAlpha = a * k; rr(px, py, pw, ph, 12); ctx.fillStyle = COL.panel2; ctx.fill(); ctx.strokeStyle = s.color; ctx.lineWidth = 2; ctx.stroke();
+      text(s.a, px + pw / 2, py + 36, { size: 20, weight: 700, align: 'center', maxW: pw - 12 });
+      text(s.b, px + pw / 2, py + 64, { size: 17, color: COL.muted, align: 'center', maxW: pw - 12 });
+      ctx.restore();
+      if (i < n - 1) { const ax = px + pw + 4; text('›', ax + gap / 2 - 4, lineY + 9, { size: 30, color: COL.accent, weight: 700, alpha: a * P(t, 2.9 + i * 0.45, 0.4), align: 'center' }); }
+    });
+    // particles travelling across the stage row
+    const pk = P(t, 3.6, 1.0);
+    if (pk > 0) {
+      const R = rng(7);
+      for (let i = 0; i < 26; i++) {
+        const speed = 0.12 + R() * 0.08, off = R(), lane = (R() - 0.5) * 50;
+        const u = (off + t * speed) % 1, px = x + 30 + u * (w - 60), py2 = py + ph + 16 + lane * 0.16 + Math.sin((u + off) * 12) * 2;
+        ctx.save(); ctx.globalAlpha = pk * 0.7 * Math.sin(u * Math.PI); ctx.fillStyle = COL.accent; ctx.beginPath(); ctx.arc(px, py2, 2.6, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+    }
+    dagView(t, a);
+    testsStrip(t, a);
+  }
+
+  function dagView(t, a) {
+    const [x, w] = L.center;
+    const hk = P(t, 4.8, 0.6);
+    layers.forEach((ly) => text(ly + ' · ' + dag.counts[ly], dag.colX[ly], 444, { size: 18, weight: 600, color: COL.muted, align: ly === 'marts' ? 'left' : 'center', alpha: a * hk }));
+    // edges
+    dag.edges.forEach(([s, d]) => {
+      const k = P(t, nodeStart(d) - 0.25, 0.7); if (k <= 0) return;
+      ctx.save(); ctx.globalAlpha = a * (0.10 + 0.22 * k); ctx.strokeStyle = d.m.layer === 'marts' ? COL.accent : COL.dbt; ctx.lineWidth = 1.4;
+      const mx = (s.x + d.x) / 2; ctx.beginPath(); ctx.moveTo(s.x, s.y);
+      const ex = lerp(s.x, d.x, k), ey = lerp(s.y, d.y, k);
+      ctx.bezierCurveTo(mx, s.y, mx, ey, ex, ey); ctx.stroke(); ctx.restore();
+    });
+    // pulses after build (living hold)
+    const live = P(t, 10.5, 1.0);
+    if (live > 0) {
+      const R = rng(11); const E = dag.edges;
+      for (let i = 0; i < 10; i++) {
+        const e = E[Math.floor(R() * E.length)], per = 1.6 + R() * 1.4, ph = R();
+        const u = ((t / per) + ph) % 1; const [s, d] = e; const mx = (s.x + d.x) / 2;
+        const bx = (1 - u) ** 3 * s.x + 3 * (1 - u) ** 2 * u * mx + 3 * (1 - u) * u * u * mx + u ** 3 * d.x;
+        const by = (1 - u) ** 3 * s.y + 3 * (1 - u) ** 2 * u * s.y + 3 * (1 - u) * u * u * d.y + u ** 3 * d.y;
+        ctx.save(); ctx.globalAlpha = a * live * Math.sin(u * Math.PI) * 0.9; ctx.fillStyle = COL.accent; ctx.beginPath(); ctx.arc(bx, by, 3, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+    }
+    // nodes
+    dag.nodes.forEach((n) => {
+      const k = P(t, nodeStart(n), 0.45); const glow = clamp(1 - Math.abs(t - nodeStart(n) - 0.35) / 0.5);
+      ctx.save(); ctx.globalAlpha = a * (0.25 + 0.75 * k);
+      const col = n.m.layer === 'marts' ? COL.accent : n.m.layer === 'intermediate' ? '#FFA48F' : COL.dbt;
+      if (glow > 0) { ctx.fillStyle = 'rgba(242,200,17,' + 0.25 * glow + ')'; ctx.beginPath(); ctx.arc(n.x, n.y, 14, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = k > 0.5 ? col : COL.line; ctx.beginPath(); ctx.arc(n.x, n.y, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = COL.bg; ctx.lineWidth = 2; ctx.stroke();
+      if (n.m.contract) { ctx.strokeStyle = COL.ok; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.x, n.y, 11, 0, Math.PI * 2); ctx.globalAlpha *= k; ctx.stroke(); }
+      ctx.restore();
+      if (n.m.layer === 'marts') text(n.m.name, n.x + 18, n.y + 6, { size: 18, mono: true, color: k > 0.5 ? COL.text : COL.muted, alpha: a * k, maxW: x + w - n.x - 40 });
+    });
+    // legend
+    const lk = a * P(t, 9.2, 0.6);
+    ctx.save(); ctx.globalAlpha = lk; ctx.strokeStyle = COL.ok; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + 40, 870, 10, 0, Math.PI * 2); ctx.stroke(); ctx.fillStyle = COL.accent; ctx.beginPath(); ctx.arc(x + 40, 870, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    text('enforced data contract  ·  ' + C.models.length + ' models, real lineage from the dbt manifest', x + 60, 876, { size: 17, color: COL.muted, alpha: lk, maxW: w - 84 });
+  }
+
+  function testsStrip(t, a) {
+    const [x, w] = L.center, y = 896;
+    const items = [[C.tests, 'data tests'], [C.unit, 'unit tests'], [C.pytest, 'pytest'], [C.metrics, 'governed metrics']];
+    const cw = (w - 48) / items.length;
+    items.forEach(([v, lab], i) => {
+      const k = P(t, 8.4 + i * 0.25, 0.5), c = P(t, 8.4 + i * 0.25, 2.0); const cx = x + 24 + i * cw;
+      ctx.save(); ctx.globalAlpha = a * k; rr(cx, y, cw - 12, 80, 12); ctx.fillStyle = 'rgba(63,185,80,0.07)'; ctx.fill(); ctx.strokeStyle = 'rgba(63,185,80,0.35)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore();
+      text(fmtNum(Math.round(v * c)), cx + 18, y + 44, { size: 34, weight: 700, alpha: a * k });
+      text(lab, cx + 18, y + 68, { size: 17, color: COL.muted, alpha: a * k, maxW: cw - 40 });
+      check(cx + cw - 38, y + 30, 22, COL.ok, a * P(t, 10.2 + i * 0.12, 0.4));
+    });
+  }
+
+  function kpis(t) {
+    const [x, w] = L.right, y = L.top;
+    const a = P(t, 8.6, 0.8); if (a <= 0) return;
+    sectionLabel(3, 'BUSINESS VALUE', x + 4, y + 20, a);
+    text(C.valueNote, x + w, y + 20, { size: 18, color: COL.muted, align: 'right', alpha: a, maxW: w - 300 });
+    const gw = 14, tw = (w - gw) / 2, th = 138, top = y + 44;
+    C.kpis.forEach((k, i) => {
+      const s0 = 9.0 + i * 0.35, q = P(t, s0, 0.6), c = P(t, s0, 2.0);
+      const tx = x + (i % 2) * (tw + gw), ty = top + Math.floor(i / 2) * (th + gw);
+      ctx.save(); ctx.globalAlpha = q; rr(tx, ty + (1 - q) * 14, tw, th, 16); ctx.fillStyle = COL.panel; ctx.fill(); ctx.strokeStyle = COL.line; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = COL.accent; rr(tx, ty + (1 - q) * 14 + 22, 5, 44, 2.5); ctx.fill(); ctx.restore();
+      const yy = ty + (1 - q) * 14;
+      text(k.label, tx + 24, yy + 36, { size: 20, weight: 600, color: COL.muted, alpha: q, maxW: tw - 40 });
+      text(k.fmt(k.value * c), tx + 24, yy + 90, { size: 48, weight: 700, alpha: q, maxW: tw - 40 });
+      text(k.note, tx + 24, yy + 122, { size: 17, color: COL.muted, alpha: q, maxW: tw - 40 });
+    });
+    const cy = top + 2 * (th + gw), ch = L.bot - cy;
+    const ca = P(t, 10.4, 0.8);
+    panel(x, cy, w, ch, ca);
+    if (ca > 0) {
+      text(C.chartTitle, x + 24, cy + 40, { size: 22, weight: 700, alpha: ca, maxW: w - 48 });
+      text(C.chartSub, x + 24, cy + 66, { size: 17, color: COL.muted, alpha: ca, maxW: w - 48 });
+      ctx.save(); ctx.globalAlpha = ca; C.chart(api, x + 24, cy + 84, w - 48, ch - 100, t); ctx.restore();
+    }
+  }
+
+  function footer(t) {
+    const a = P(t, 11.5, 1.0);
+    text('github.com/matheus-aragao-cavalcante/' + C.repo, L.m, 1046, { size: 22, weight: 600, color: COL.text, alpha: a });
+    text('Matheus Aragão Cavalcante · Senior Analytics Engineer', W - L.m, 1046, { size: 22, weight: 600, color: COL.accent, alpha: a, align: 'right' });
+  }
+
+  const api = { ctx, COL, FONT, MONO, P, ease, clamp, lerp, rr, text, measure, check, mix, rampColor, fmtNum, rng };
+
+  function renderFrame(t) {
+    t = clamp(t, 0, DURATION);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
+    background(t); header(t); source(t); pipeline(t); kpis(t); footer(t);
+    ctx.restore();
+  }
+
+  window.renderFrame = renderFrame; window.DURATION = DURATION; window.FPS = FPS;
+
+  // ---------- playback + UI ----------
+  const qs = new URLSearchParams(location.search);
+  const capture = qs.has('capture');
+  const ui = document.getElementById('ui');
+  if (capture) ui.style.display = 'none';
+  let playing = !capture && !qs.has('t'), t0 = performance.now(), tNow = qs.has('t') ? parseFloat(qs.get('t')) : 0, exporting = false;
+  function loop(now) { if (playing && !exporting) { tNow = ((now - t0) / 1000) % DURATION; renderFrame(tNow); } requestAnimationFrame(loop); }
+  renderFrame(tNow); requestAnimationFrame(loop);
+  const $ = (id) => document.getElementById(id);
+  $('play').onclick = () => { playing = !playing; if (playing) t0 = performance.now() - tNow * 1000; $('play').textContent = playing ? 'Pause' : 'Play'; };
+  $('restart').onclick = () => { t0 = performance.now(); tNow = 0; playing = true; $('play').textContent = 'Pause'; };
+  $('play').textContent = playing ? 'Pause' : 'Play';
+
+  function download(blob, name) { const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+  async function exportMp4() {
+    if (exporting) return; exporting = true; ui.classList.add('busy'); const st = $('status');
+    try {
+      const M = window.Mediabunny;
+      if (M && (await M.canEncodeVideo('avc', { width: W, height: H }))) {
+        const output = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new M.BufferTarget() });
+        const src = new M.CanvasSource(canvas, { codec: 'avc', bitrate: 10_000_000, keyFrameInterval: 1 });
+        output.addVideoTrack(src, { frameRate: FPS }); await output.start();
+        const N = Math.round(FPS * DURATION);
+        for (let i = 0; i < N; i++) { renderFrame(i / FPS); await src.add(i / FPS, 1 / FPS); if (i % 15 === 0) st.textContent = 'Encoding ' + Math.round((100 * i) / N) + '%'; }
+        src.close(); await output.finalize();
+        download(new Blob([output.target.buffer], { type: 'video/mp4' }), C.repo + '.mp4'); st.textContent = 'Saved ' + C.repo + '.mp4';
+      } else {
+        st.textContent = 'Recording in real time, keep this tab visible';
+        const types = ['video/mp4;codecs=avc1.640028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+        const mimeType = types.find((m) => MediaRecorder.isTypeSupported(m));
+        const rec = new MediaRecorder(canvas.captureStream(FPS), { mimeType, videoBitsPerSecond: 8_000_000, videoKeyFrameIntervalDuration: 1000 });
+        const chunks = []; rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+        const done = new Promise((r) => (rec.onstop = r)); rec.start(); const s = performance.now();
+        await new Promise((res) => { (function f(now) { const tt = (now - s) / 1000; if (tt >= DURATION) return res(); renderFrame(tt); requestAnimationFrame(f); })(s); });
+        rec.stop(); await done; const ext = mimeType.startsWith('video/mp4') ? 'mp4' : 'webm';
+        download(new Blob(chunks, { type: mimeType }), C.repo + '.' + ext); st.textContent = 'Saved ' + C.repo + '.' + ext;
+      }
+    } catch (e) { st.textContent = 'Export failed: ' + e.message; }
+    exporting = false; ui.classList.remove('busy'); t0 = performance.now() - tNow * 1000;
+  }
+  $('export').onclick = exportMp4;
+})();
+
+</script>
+</body>
+</html>

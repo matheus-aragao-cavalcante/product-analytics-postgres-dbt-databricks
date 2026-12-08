@@ -9,7 +9,9 @@ Turn a fictional fitness app's PostgreSQL database into trusted product and subs
 [![Databricks Free Edition](https://img.shields.io/badge/Databricks-Free%20Edition-FF3621?logo=databricks&logoColor=white)](docs/databricks-free-edition.md)
 [![DuckDB](https://img.shields.io/badge/DuckDB-local%20%26%20CI-FFF000?logo=duckdb&logoColor=black)](https://duckdb.org/)
 
-> **Presentation preview (coming soon):** an animated GIF (`docs/assets/product-analytics-postgres-dbt-databricks-preview.gif`) and a 1080p MP4 walkthrough (`presentation/product-analytics-postgres-dbt-databricks.mp4`) will be added here.
+![Animated project overview: source system, lakehouse pipeline, dbt lineage, tests and KPIs](docs/assets/product-analytics-postgres-dbt-databricks-preview.gif)
+
+[1080p MP4](presentation/product-analytics-postgres-dbt-databricks.mp4) · [Poster PNG](presentation/product-analytics-postgres-dbt-databricks-poster.png) · [Source of the animation](presentation/index.html): a self-contained canvas page that can export itself to MP4 in Edge or Chrome. Every number it shows comes from this repository's own build.
 
 ## Why this project
 
@@ -220,7 +222,6 @@ See **[docs/decisions.md](docs/decisions.md)** for concise Architecture Decision
 
 - [ ] Execute and verify the full end-to-end live run on Databricks Free Edition against the [first-login checklist](docs/databricks-free-edition.md#first-run-verification-checklist)
 - [ ] Build the **Product Health** Databricks AI/BI dashboard in a live workspace and commit it via `databricks bundle generate dashboard`
-- [ ] Render the 1080p animated walkthrough (`presentation/product-analytics-postgres-dbt-databricks.mp4`) and preview GIF (`docs/assets/product-analytics-postgres-dbt-databricks-preview.gif`)
 - [ ] Add an optional paid-workspace profile / Lakeflow Connect CDC example when testing on a non-Free workspace
 
 ## Repository structure
@@ -309,3 +310,5 @@ All three repositories share one architecture. An incremental Python extractor l
 ## License
 
 Released under the [MIT License](LICENSE).
+
+Third-party: `presentation/vendor/mediabunny.min.cjs` is [Mediabunny](https://github.com/Vanilagy/mediabunny) 1.66.5, vendored unmodified under the [Mozilla Public License 2.0](presentation/vendor/LICENSE-mediabunny.txt).
