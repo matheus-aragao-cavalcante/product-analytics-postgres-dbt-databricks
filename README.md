@@ -1,5 +1,7 @@
 # Product Analytics — PostgreSQL + dbt + Databricks
 
+<p align="center"><img src="docs/assets/dashboard-hero.svg" alt="Product Analytics animated banner" width="100%"></p>
+
 Turn a fictional fitness app's PostgreSQL database into trusted product and subscription metrics with **dbt Core 1.12**, DuckDB, and Databricks Free Edition.
 
 [![CI](https://github.com/matheus-aragao-cavalcante/product-analytics-postgres-dbt-databricks/actions/workflows/ci.yml/badge.svg)](https://github.com/matheus-aragao-cavalcante/product-analytics-postgres-dbt-databricks/actions/workflows/ci.yml)
@@ -12,6 +14,14 @@ Turn a fictional fitness app's PostgreSQL database into trusted product and subs
 ![Animated project overview: source system, lakehouse pipeline, dbt lineage, tests and KPIs](docs/assets/product-analytics-postgres-dbt-databricks-preview.gif)
 
 [1080p MP4](presentation/product-analytics-postgres-dbt-databricks.mp4) · [Poster PNG](presentation/product-analytics-postgres-dbt-databricks-poster.png) · [Source of the animation](presentation/index.html): a self-contained canvas page that can export itself to MP4 in Edge or Chrome. Every number it shows comes from this repository's own build.
+
+### Dashboard at a glance
+
+<p align="center"><img src="docs/assets/dashboard-kpis.svg" alt="Product Analytics KPI dashboard" width="100%"></p>
+
+<p align="center"><sub>Every number comes from this repository's synthetic data and own build.</sub></p>
+
+**Jump to:** [Questions answered](#what-it-answers) | [KPIs](#sample-kpi-snapshot-synthetic-data) | [Architecture](#architecture) | [Run it](#run-it-locally-in-5-minutes) | [CI gates](#quality-gates-ci)
 
 ## Why this project
 

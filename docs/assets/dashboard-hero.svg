@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="240" viewBox="0 0 1000 240" role="img" aria-label="Product Analytics dashboard banner">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0d1117"/><stop offset="1" stop-color="#161b22"/></linearGradient><linearGradient id="sh" x1="0" x2="1"><stop offset="0" stop-color="#3fb950" stop-opacity="0"/><stop offset="0.5" stop-color="#3fb950"/><stop offset="1" stop-color="#3fb950" stop-opacity="0"/></linearGradient><clipPath id="c"><rect width="1000" height="240" rx="16"/></clipPath></defs>
+<rect width="1000" height="240" rx="16" fill="url(#bg)" stroke="#30363d"/>
+<g clip-path="url(#c)">
+<rect x="-300" y="0" width="300" height="4" fill="url(#sh)"><animate attributeName="x" from="-300" to="1000" dur="4s" repeatCount="indefinite"/></rect>
+<circle cx="120" cy="40" r="2" fill="#3fb950" opacity="0.25"><animate attributeName="opacity" values="0.08;0.5;0.08" dur="3s" begin="0.0s" repeatCount="indefinite"/></circle>
+<circle cx="240" cy="66" r="2" fill="#3fb950" opacity="0.25"><animate attributeName="opacity" values="0.08;0.5;0.08" dur="4s" begin="0.4s" repeatCount="indefinite"/></circle>
+<circle cx="360" cy="92" r="2" fill="#3fb950" opacity="0.25"><animate attributeName="opacity" values="0.08;0.5;0.08" dur="5s" begin="0.8s" repeatCount="indefinite"/></circle>
+<circle cx="480" cy="40" r="2" fill="#3fb950" opacity="0.25"><animate attributeName="opacity" values="0.08;0.5;0.08" dur="3s" begin="1.2000000000000002s" repeatCount="indefinite"/></circle>
+<circle cx="600" cy="66" r="2" fill="#3fb950" opacity="0.25"><animate attributeName="opacity" values="0.08;0.5;0.08" dur="4s" begin="1.6s" repeatCount="indefinite"/></circle>
+<circle cx="720" cy="92" r="2" fill="#3fb950" opacity="0.25"><animate attributeName="opacity" values="0.08;0.5;0.08" dur="5s" begin="2.0s" repeatCount="indefinite"/></circle>
+<circle cx="840" cy="40" r="2" fill="#3fb950" opacity="0.25"><animate attributeName="opacity" values="0.08;0.5;0.08" dur="3s" begin="2.4000000000000004s" repeatCount="indefinite"/></circle>
+<circle cx="960" cy="66" r="2" fill="#3fb950" opacity="0.25"><animate attributeName="opacity" values="0.08;0.5;0.08" dur="4s" begin="2.8000000000000003s" repeatCount="indefinite"/></circle>
+</g>
+<text x="40" y="76" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="38" font-weight="700" fill="#f0f6fc">Product Analytics</text>
+<text x="40" y="108" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="16" fill="#8b949e">PostgreSQL + dbt + Databricks  |  one definition per metric</text>
+<rect x="40" y="122" width="64" height="4" rx="2" fill="#3fb950"><animate attributeName="width" values="64;180;64" dur="4s" repeatCount="indefinite"/></rect>
+<text x="960" y="64" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12" fill="#6e7681">SYNTHETIC DATA  |  OPEN SOURCE</text>
+<line x1="180" y1="180" x2="235" y2="180" stroke="#30363d" stroke-width="2"/>
+<circle r="4" fill="#3fb950"><animateMotion dur="2.4s" begin="0.0s" repeatCount="indefinite" path="M180,180 L235,180"/></circle>
+<line x1="375" y1="180" x2="430" y2="180" stroke="#30363d" stroke-width="2"/>
+<circle r="4" fill="#3fb950"><animateMotion dur="2.4s" begin="0.6s" repeatCount="indefinite" path="M375,180 L430,180"/></circle>
+<line x1="570" y1="180" x2="625" y2="180" stroke="#30363d" stroke-width="2"/>
+<circle r="4" fill="#3fb950"><animateMotion dur="2.4s" begin="1.2s" repeatCount="indefinite" path="M570,180 L625,180"/></circle>
+<line x1="765" y1="180" x2="820" y2="180" stroke="#30363d" stroke-width="2"/>
+<circle r="4" fill="#3fb950"><animateMotion dur="2.4s" begin="1.7999999999999998s" repeatCount="indefinite" path="M765,180 L820,180"/></circle>
+<rect x="40" y="156" width="140" height="48" rx="10" fill="#161b22" stroke="#3fb950" stroke-width="1.5"><animate attributeName="stroke-opacity" values="0.35;1;0.35" dur="3s" begin="0.0s" repeatCount="indefinite"/></rect>
+<text x="110" y="185" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f0f6fc">PostgreSQL</text>
+<rect x="235" y="156" width="140" height="48" rx="10" fill="#161b22" stroke="#3fb950" stroke-width="1.5"><animate attributeName="stroke-opacity" values="0.35;1;0.35" dur="3s" begin="0.5s" repeatCount="indefinite"/></rect>
+<text x="305" y="185" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f0f6fc">Parquet landing</text>
+<rect x="430" y="156" width="140" height="48" rx="10" fill="#161b22" stroke="#3fb950" stroke-width="1.5"><animate attributeName="stroke-opacity" values="0.35;1;0.35" dur="3s" begin="1.0s" repeatCount="indefinite"/></rect>
+<text x="500" y="185" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f0f6fc">Databricks</text>
+<rect x="625" y="156" width="140" height="48" rx="10" fill="#161b22" stroke="#3fb950" stroke-width="1.5"><animate attributeName="stroke-opacity" values="0.35;1;0.35" dur="3s" begin="1.5s" repeatCount="indefinite"/></rect>
+<text x="695" y="185" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f0f6fc">dbt models</text>
+<rect x="820" y="156" width="140" height="48" rx="10" fill="#161b22" stroke="#3fb950" stroke-width="1.5"><animate attributeName="stroke-opacity" values="0.35;1;0.35" dur="3s" begin="2.0s" repeatCount="indefinite"/></rect>
+<text x="890" y="185" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="14" font-weight="600" fill="#f0f6fc">Semantic layer</text>
+</svg>
